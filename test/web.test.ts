@@ -100,7 +100,16 @@ async function login(r: Home, server: Site, id: string): Promise<{ code: number;
   });
   await Promise.race([window, result]);
   // Nothing can look into this window, but the site knows when it got its page.
+  const late = Date.now() + 60_000;
+  let over = false;
+  result.catch(() => {}).then(() => (over = true));
   while (!server.seen.some(({ url }) => url === '/favicon.ico')) {
+    if (over) await result; // Says why, if it went wrong.
+    if (over || Date.now() > late) {
+      close();
+      const seen = server.seen.map(({ method, url }) => `${method} ${url}`).join(', ');
+      throw new Error(`The window for ${id} never finished. The site saw: ${seen || 'nothing'}`);
+    }
     await new Promise((done) => setTimeout(done, 100));
   }
   await new Promise((done) => setTimeout(done, 1000));

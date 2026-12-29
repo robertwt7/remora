@@ -35,7 +35,7 @@ dev-reset: ## Forget everything in the practice vault
 check: check-types format-check test ## Everything to run before a commit
 
 test: ## All the tests, or some (ARGS=test/vault.test.ts)
-	$(TS) --test $(if $(ARGS),$(ARGS),"test/*.test.ts")
+	$(TS) --test --test-reporter=spec --test-timeout=300000 $(if $(ARGS),$(ARGS),"test/*.test.ts")
 
 check-types: ## Type-check
 	$(YARN) check-types

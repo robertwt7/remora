@@ -37,7 +37,7 @@
     "build": "node --experimental-strip-types scripts/build.ts",
     "check": "yarn check-types && yarn format:check && yarn test",
     "check-types": "tsc -p tsconfig.all.json",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec --test-timeout=300000 \"test/*.test.ts\"",
     "check-services": "node --experimental-strip-types scripts/check-catalog.ts",
     "prepack": "yarn build",
     "format": "prettier --write .",

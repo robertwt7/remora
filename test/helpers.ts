@@ -59,6 +59,8 @@ export async function home(setup: 'passphrase' | 'file' | 'none' = 'passphrase')
         .map((name) => [name, process.env[name]!]),
     ),
     DISPLAY: process.env.DISPLAY ?? '',
+    // A screen made by xvfb-run only opens for who knows this.
+    ...(process.env.XAUTHORITY ? { XAUTHORITY: process.env.XAUTHORITY } : {}),
     REMORA_HOME: join(dir, 'r'),
     REMORA_QUIET: '1',
     REMORA_NO_OPEN: '1',
@@ -114,8 +116,10 @@ export async function home(setup: 'passphrase' | 'file' | 'none' = 'passphrase')
     // Windows keeps a folder until the last program in it has gone.
     await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
-  if (setup === 'passphrase') await person(['setup']);
-  if (setup === 'file') await run(['setup', '--no-passphrase']);
+  if (setup !== 'none') {
+    const ready = await (setup === 'file' ? run(['setup', '--no-passphrase']) : person(['setup']));
+    if (ready.code !== 0) throw new Error(`There is no vault to test with: ${ready.err}`);
+  }
   return { dir, env, start, run, person };
 }
 
