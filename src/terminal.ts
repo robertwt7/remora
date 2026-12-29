@@ -19,7 +19,6 @@ export const onErr = (style: Style, text: string) => paint(process.stderr, style
 /** Reads one line. A secret isn't shown while it's typed. */
 export async function question(prompt: string, secret = false): Promise<string> {
   if (!interactive()) throw new RemoraError('USAGE', `This needs an answer: ${prompt.trim()}`);
-  process.stderr.write(prompt);
   const { stdin } = process;
   return new Promise((resolve, reject) => {
     let typed = '';
@@ -51,9 +50,11 @@ export async function question(prompt: string, secret = false): Promise<string> 
         }
       }
     };
+    // Before the prompt: whoever types as soon as they see it must not see their secret as well.
     stdin.setRawMode(true);
     stdin.resume();
     stdin.on('data', read);
+    process.stderr.write(prompt);
   });
 }
 
