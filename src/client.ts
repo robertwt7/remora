@@ -10,7 +10,8 @@ import { VERSION } from './version.ts';
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-function startDaemon(): void {
+/** Says when the process has ended, which it does at once if another one was sooner. */
+function startDaemon(): { ended?: number } {
   privateDir(dataDir());
   const path = logPath();
   if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > 1_000_000) truncateSync(path);
@@ -35,20 +36,27 @@ function startDaemon(): void {
     [...process.execArgv, '--disable-warning=ExperimentalWarning', entry, 'daemon'],
     { detached: true, stdio: ['ignore', log, log], cwd: dataDir(), env, windowsHide: true },
   );
-  child.on('error', () => {});
+  const state: { ended?: number } = {};
+  child.on('error', () => (state.ended ??= Date.now()));
+  child.on('exit', () => (state.ended ??= Date.now()));
   child.unref();
   closeSync(log);
+  return state;
 }
 
 async function reach(start: boolean): Promise<Socket | undefined> {
   const path = socketPath();
   const first = await openSocket(path).catch(() => undefined);
   if (first || !start) return first;
-  startDaemon();
-  for (let i = 0; i < 100; i += 1) {
+  const daemon = startDaemon();
+  // A busy computer can take many seconds. One that ended won't answer any more, but if another
+  // was sooner, that one will.
+  let until = Date.now() + 30_000;
+  for (let i = 0; Date.now() < until; i += 1) {
     await sleep(i < 20 ? 25 : 100);
     const socket = await openSocket(path).catch(() => undefined);
     if (socket) return socket;
+    if (daemon.ended) until = Math.min(until, daemon.ended + 5000);
   }
   throw new RemoraError('ERROR', `The background process didn't start. Its log: ${logPath()}`);
 }
