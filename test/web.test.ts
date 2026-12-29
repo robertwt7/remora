@@ -153,8 +153,9 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
       /# Hello Sam[\s\S]*order of 3 fish is on[\s\S]*\n- One\n- Two[\s\S]*\| Fish \| 3 \|/,
     );
     assert.ok(!out.includes('hidden words') && !out.includes('Menu'), out);
-    const shot = (await r.run(['web', 'screenshot', 'shop'])).out.trim();
-    assert.equal(readFileSync(shot).subarray(1, 4).toString(), 'PNG');
+    const shot = await r.run(['web', 'screenshot', 'shop']);
+    assert.equal(shot.code, 0, shot.err);
+    assert.equal(readFileSync(shot.out.trim()).subarray(1, 4).toString(), 'PNG');
   });
 
   await t.test('doing something asks first', async () => {

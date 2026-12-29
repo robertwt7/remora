@@ -15,6 +15,8 @@ import { RemoraError } from './types.ts';
 const IDLE_MS = 10 * 60_000;
 const PACE_MS = 1000;
 const ACT_MS = 10_000;
+/** The first picture takes long on a computer without a graphics card. */
+const PICTURE_MS = 30_000;
 const MAX_TEXT = 40_000;
 /**
  * Chrome writes logins down every half minute. Asked to stop by a signal, it doesn't write the
@@ -612,8 +614,8 @@ export class Browsers {
     }
     const path = join(dir, `${service.id}-${Date.now()}.png`);
     const image = ref
-      ? await this.#found(this.#element(service, ref).screenshot(), ref)
-      : await page.screenshot({ fullPage: full });
+      ? await this.#found(this.#element(service, ref).screenshot({ timeout: PICTURE_MS }), ref)
+      : await page.screenshot({ fullPage: full, timeout: PICTURE_MS });
     writeFileSync(path, image, { mode: 0o600 });
     return path;
   }

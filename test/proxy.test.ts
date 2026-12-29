@@ -66,7 +66,10 @@ async function company() {
       socket.write('HTTP/1.1 200 OK\r\n\r\n');
       inside.pipe(socket).pipe(inside);
     });
-    inside.on('error', () => socket.destroy());
+    inside.on('error', (error) => {
+      asked.push(`${request.url} ended with ${error.message}`);
+      socket.destroy();
+    });
   });
   await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
   after(() => {
@@ -113,7 +116,7 @@ test('everything goes through a company proxy', async () => {
     process.stdout.write(execFileSync('curl', ['-sS', ...${JSON.stringify(windows)}, '--cacert',
       process.env.CURL_CA_BUNDLE, 'https://api.company.test/ran']))`;
   const ran = await r.run(['run', '--', process.execPath, '-e', script]);
-  assert.match(ran.out, /from inside/, ran.err);
+  assert.match(ran.out, /from inside/, `${ran.out}${ran.err}${inside.asked.join('\n')}`);
   assert.deepEqual(inside.got.at(-1), { url: '/ran', auth: 'Bearer the-real-key' });
   const files =
     "for (const n of ['CURL_CA_BUNDLE', 'NODE_EXTRA_CA_CERTS']) console.log(fs.readFileSync(process.env[n], 'utf8'))";
