@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { CATALOG } from '../src/catalog.ts';
+import { CATALOG, ways } from '../src/catalog.ts';
 import { decide, describeRequest, graphqlReads, matches } from '../src/policy.ts';
 import type { ApiConfig, Permissions } from '../src/types.ts';
 
@@ -101,10 +101,32 @@ test('the README names every app, under what agents use of it', () => {
     new RegExp(`^\\| ${row} +\\| (.+?) +\\|$`, 'm').exec(readme)![1]!.split(', ');
   const usual = (kind: string) =>
     Object.values(CATALOG)
-      .filter((entry) => (entry.prefer ?? (entry.api ? 'api' : 'mcp')) === kind)
+      .filter((entry) => ways(entry).kind === kind)
       .map((entry) => entry.label.replace(/ bot$| \(.*/, ''));
   assert.deepEqual(names('Its API'), usual('api'));
   assert.deepEqual(names('Its MCP server'), usual('mcp'));
+});
+
+test('the page about services has a row for every app', () => {
+  const page = readFileSync(new URL('../docs/SERVICES.md', import.meta.url), 'utf8');
+  const rows = page
+    .split('\n')
+    .filter((line) => line.startsWith('| `remora login '))
+    .map((line) => line.replace(/ +/g, ' '));
+  const expected = Object.entries(CATALOG).map(([id, entry]) => {
+    const { kind, signIn, other } = ways(entry);
+    const where = signIn !== 'its sign-in page' && entry.keyPage;
+    const how = where ? `[${signIn}](${where})` : signIn;
+    const cells = [
+      `\`remora login ${id}\``,
+      entry.label,
+      kind === 'api' ? 'API' : 'MCP server',
+      how,
+      other ? `\`--${other}\`` : '',
+    ];
+    return `| ${cells.join(' | ')} |`.replace(/ +/g, ' ');
+  });
+  assert.deepEqual(rows, expected);
 });
 
 test('the catalog is sound', () => {

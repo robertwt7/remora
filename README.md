@@ -30,7 +30,7 @@ Then ask your agent for something that needs one of them.
 | Its API         | Airtable, Anthropic, Asana, Brave Search, CircleCI, Cloudflare, DigitalOcean, Discord, ElevenLabs, Exa, Figma, Gemini, GitHub, GitLab, Google, Groq, HubSpot, Hugging Face, Intercom, Mistral, Neon, Netlify, OpenAI, OpenRouter, Render, Replicate, Resend, Slack, Stripe, Supabase, Tavily, Todoist, Twilio, Vercel |
 | Its MCP server  | Canva, Linear, monday.com, Notion, PayPal, PostHog, Sentry, Webflow                                                                                                                                                                                                                                                   |
 
-Some have both, and `--api` or `--mcp` chooses. `remora list` shows which. Google is the only one that needs [an OAuth client you make yourself](docs/SERVICES.md#a-sign-in-page).
+Some have both, and `--api` or `--mcp` chooses. [The whole list](docs/SERVICES.md#the-apps-it-knows) says what to type for each. Google is the only one that needs [an OAuth client you make yourself](docs/SERVICES.md#a-sign-in-page).
 
 **Any other API or MCP server**, if you give its address:
 
@@ -105,12 +105,12 @@ It can't protect you from everything. [SECURITY.md](SECURITY.md) says what it ca
 - Behind a company proxy, it uses `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. If the company checks encrypted traffic, `NODE_EXTRA_CA_CERTS` has to point at its certificate. After changing one of these, run `remora stop`. SOCKS proxies don't work.
 - On a server or in CI: `remora setup --no-passphrase`, and `echo "$KEY" | remora login github --token-stdin`.
 
-[Services](docs/SERVICES.md): the ones it knows, and how to add your own. [Design](docs/DESIGN.md): how it works, and why.
+[Services](docs/SERVICES.md): every app it knows, what to type for it, and how to add your own. [Design](docs/DESIGN.md): how it works, and why.
 
 ## Working on it
 
 ```sh
-corepack enable
+corepack enable    # Node 25 and later: npm install -g corepack, first
 make setup
 make dev          # a terminal where `remora` is this code, with a practice vault
 make check        # types, format, tests

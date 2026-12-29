@@ -50,7 +50,7 @@ A command, `remora`, that signs in once to APIs, MCP servers and websites, so th
 | Changed                              | Also                                                                             |
 | ------------------------------------ | -------------------------------------------------------------------------------- |
 | Dependencies, `files` or the build   | `make pack`                                                                      |
-| `src/catalog.ts`                     | `make check-services`                                                            |
+| `src/catalog.ts`                     | `docs/SERVICES.md`, the README and `make check-services`                         |
 | Questions or colours in the terminal | Look at them in `make dev`                                                       |
 | A command or an option               | `src/help.ts`, `README.md`, and `skill/SKILL.md` if agents use it                |
 | What Remora protects, or doesn't     | `SECURITY.md`. It promises no more than the code does                            |

@@ -1,6 +1,55 @@
 # Services
 
-`remora list` shows the services Remora knows by name, and whether your agents get the API or the MCP server of each. For any other, give the address yourself.
+Remora knows [these apps](#the-apps-it-knows) by name. `remora list` shows them too. For [any other API](#an-api-of-your-own), [MCP server](#an-mcp-server-of-your-own) or [website](#a-website), give the address yourself.
+
+## The apps it knows
+
+An API is what an app offers to programs, and an MCP server is what it offers to AI agents. Where an app has both, the last column is what to add for the other one: `remora login linear --api`.
+
+| You type                    | App                                           | Agents use its | You sign in with                                                          | Or      |
+| --------------------------- | --------------------------------------------- | -------------- | ------------------------------------------------------------------------- | ------- |
+| `remora login airtable`     | Airtable                                      | API            | [a key](https://airtable.com/create/tokens)                               | `--mcp` |
+| `remora login anthropic`    | Anthropic                                     | API            | [a key](https://platform.claude.com/settings/keys)                        |         |
+| `remora login asana`        | Asana                                         | API            | [a key](https://app.asana.com/0/my-apps)                                  |         |
+| `remora login brave`        | Brave Search                                  | API            | [a key](https://api-dashboard.search.brave.com/app/keys)                  |         |
+| `remora login canva`        | Canva                                         | MCP server     | its sign-in page                                                          |         |
+| `remora login circleci`     | CircleCI                                      | API            | [a key](https://app.circleci.com/settings/user/tokens)                    |         |
+| `remora login cloudflare`   | Cloudflare                                    | API            | [a key](https://dash.cloudflare.com/profile/api-tokens)                   | `--mcp` |
+| `remora login digitalocean` | DigitalOcean                                  | API            | [a key](https://cloud.digitalocean.com/account/api/tokens)                |         |
+| `remora login discord`      | Discord bot                                   | API            | [a key](https://discord.com/developers/applications)                      |         |
+| `remora login elevenlabs`   | ElevenLabs                                    | API            | [a key](https://elevenlabs.io/app/settings/api-keys)                      |         |
+| `remora login exa`          | Exa                                           | API            | [a key](https://dashboard.exa.ai/api-keys)                                |         |
+| `remora login figma`        | Figma                                         | API            | [a key](https://www.figma.com/settings)                                   |         |
+| `remora login gemini`       | Gemini                                        | API            | [a key](https://aistudio.google.com/apikey)                               |         |
+| `remora login github`       | GitHub                                        | API            | [a key](https://github.com/settings/personal-access-tokens)               |         |
+| `remora login gitlab`       | GitLab                                        | API            | [a key](https://gitlab.com/-/user_settings/personal_access_tokens)        |         |
+| `remora login google`       | Google (Gmail, Calendar, Drive, Docs, Sheets) | API            | an OAuth client you make                                                  |         |
+| `remora login groq`         | Groq                                          | API            | [a key](https://console.groq.com/keys)                                    |         |
+| `remora login hubspot`      | HubSpot                                       | API            | a key                                                                     |         |
+| `remora login huggingface`  | Hugging Face                                  | API            | [a key](https://huggingface.co/settings/tokens)                           | `--mcp` |
+| `remora login intercom`     | Intercom                                      | API            | a key                                                                     | `--mcp` |
+| `remora login linear`       | Linear                                        | MCP server     | its sign-in page                                                          | `--api` |
+| `remora login mistral`      | Mistral                                       | API            | [a key](https://console.mistral.ai/api-keys)                              |         |
+| `remora login monday`       | monday.com                                    | MCP server     | its sign-in page                                                          |         |
+| `remora login neon`         | Neon                                          | API            | [a key](https://console.neon.tech/app/settings/api-keys)                  | `--mcp` |
+| `remora login netlify`      | Netlify                                       | API            | [a key](https://app.netlify.com/user/applications#personal-access-tokens) |         |
+| `remora login notion`       | Notion                                        | MCP server     | its sign-in page                                                          | `--api` |
+| `remora login openai`       | OpenAI                                        | API            | [a key](https://platform.openai.com/api-keys)                             |         |
+| `remora login openrouter`   | OpenRouter                                    | API            | [a key](https://openrouter.ai/settings/keys)                              |         |
+| `remora login paypal`       | PayPal                                        | MCP server     | its sign-in page                                                          |         |
+| `remora login posthog`      | PostHog                                       | MCP server     | its sign-in page                                                          |         |
+| `remora login render`       | Render                                        | API            | [a key](https://dashboard.render.com/u/settings#api-keys)                 |         |
+| `remora login replicate`    | Replicate                                     | API            | [a key](https://replicate.com/account/api-tokens)                         |         |
+| `remora login resend`       | Resend                                        | API            | [a key](https://resend.com/api-keys)                                      |         |
+| `remora login sentry`       | Sentry                                        | MCP server     | its sign-in page                                                          | `--api` |
+| `remora login slack`        | Slack                                         | API            | [a key](https://api.slack.com/apps)                                       |         |
+| `remora login stripe`       | Stripe                                        | API            | [a key](https://dashboard.stripe.com/apikeys)                             | `--mcp` |
+| `remora login supabase`     | Supabase                                      | API            | [a key](https://supabase.com/dashboard/account/tokens)                    | `--mcp` |
+| `remora login tavily`       | Tavily                                        | API            | [a key](https://app.tavily.com/home)                                      |         |
+| `remora login todoist`      | Todoist                                       | API            | [a key](https://app.todoist.com/app/settings/integrations/developer)      |         |
+| `remora login twilio`       | Twilio                                        | API            | [a key](https://console.twilio.com)                                       |         |
+| `remora login vercel`       | Vercel                                        | API            | [a key](https://vercel.com/account/settings/tokens)                       | `--mcp` |
+| `remora login webflow`      | Webflow                                       | MCP server     | its sign-in page                                                          |         |
 
 ## A key
 

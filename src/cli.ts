@@ -5,7 +5,7 @@ import { constants, homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import { CATALOG, siteNote, type CatalogEntry, type OAuthEntry } from './catalog.ts';
+import { CATALOG, siteNote, ways, type CatalogEntry, type OAuthEntry } from './catalog.ts';
 import { ask, start, stopDaemon } from './client.ts';
 import { gitOnWindows } from './git.ts';
 import { help, HELP } from './help.ts';
@@ -1138,17 +1138,8 @@ function list(): void {
     table([
       ['NAME', 'AGENTS USE', 'YOU SIGN IN WITH', 'OR', 'APP'],
       ...Object.entries(CATALOG).map(([id, one]) => {
-        const usual = one.prefer ?? (one.api ? 'api' : 'mcp');
-        const other = usual === 'api' ? 'mcp' : 'api';
-        const page = usual === 'mcp' && !one.mcp!.auth;
-        const own = usual === 'api' && one.oauth && !one.keyPage;
-        return [
-          id,
-          `its ${THING[usual]}`,
-          page ? 'its sign-in page' : own ? 'an OAuth client you make' : 'a key',
-          one[other] ? `--${other}` : '',
-          one.label,
-        ];
+        const { kind, signIn, other } = ways(one);
+        return [id, `its ${THING[kind]}`, signIn, other ? `--${other}` : '', one.label];
       }),
     ]),
   );

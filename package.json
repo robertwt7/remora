@@ -16,6 +16,10 @@
   "engines": {
     "node": ">=22.13"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robertwt7/remora.git"
+  },
   "homepage": "https://sharkware.dev/remora",
   "publishConfig": {
     "access": "public"

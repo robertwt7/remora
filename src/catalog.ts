@@ -399,6 +399,19 @@ export const CATALOG: Record<string, CatalogEntry> = {
   webflow: { label: 'Webflow', mcp: { url: 'https://mcp.webflow.com/mcp' } },
 };
 
+/** What agents use of an app, how a person signs in to that, and what else there is. */
+export function ways(entry: CatalogEntry) {
+  const kind = entry.prefer ?? (entry.api ? 'api' : 'mcp');
+  const other = kind === 'api' ? 'mcp' : 'api';
+  const page = kind === 'mcp' && !entry.mcp!.auth;
+  const own = kind === 'api' && entry.oauth && !entry.keyPage;
+  return {
+    kind,
+    signIn: page ? 'its sign-in page' : own ? 'an OAuth client you make' : 'a key',
+    other: entry[other] ? other : undefined,
+  } as const;
+}
+
 /** Sites whose own rules say something about automation, or where a login opens other doors. */
 export interface SiteNote {
   hosts: string[];
