@@ -1,12 +1,42 @@
 /** Runs inside the page. Turns what a reader would see into short markdown. */
 export function readable(): string {
   const skip = new Set([
-    'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'CANVAS', 'IFRAME', 'NAV', 'FOOTER', 'ASIDE',
-    'VIDEO', 'AUDIO', 'SELECT', 'DIALOG',
+    'SCRIPT',
+    'STYLE',
+    'NOSCRIPT',
+    'TEMPLATE',
+    'SVG',
+    'CANVAS',
+    'IFRAME',
+    'NAV',
+    'FOOTER',
+    'ASIDE',
+    'VIDEO',
+    'AUDIO',
+    'SELECT',
+    'DIALOG',
   ]);
   const blocks = new Set([
-    'P', 'DIV', 'SECTION', 'ARTICLE', 'MAIN', 'UL', 'OL', 'TABLE', 'BLOCKQUOTE', 'FIGURE', 'HEADER',
-    'FORM', 'DL', 'DD', 'DT', 'FIELDSET', 'BODY', 'ADDRESS', 'DETAILS', 'SUMMARY',
+    'P',
+    'DIV',
+    'SECTION',
+    'ARTICLE',
+    'MAIN',
+    'UL',
+    'OL',
+    'TABLE',
+    'BLOCKQUOTE',
+    'FIGURE',
+    'HEADER',
+    'FORM',
+    'DL',
+    'DD',
+    'DT',
+    'FIELDSET',
+    'BODY',
+    'ADDRESS',
+    'DETAILS',
+    'SUMMARY',
   ]);
   const hidden = (el: Element) =>
     el.getAttribute('aria-hidden') === 'true' ||

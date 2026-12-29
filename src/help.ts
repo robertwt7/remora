@@ -126,7 +126,7 @@ Hand over
 Shows what agents are asking, one at a time. Keep it open in a terminal of its own:
   remora approve --watch
 
-  --list              Only show them
+  --list              Only show them. With a number: that one in full
   <number> --yes, --no or --while (yes to that connection for 15 minutes)`,
   done: `remora done <name>
 

@@ -11,7 +11,8 @@ export function plain(text: string, limit = Infinity): string {
   return clean.length > limit ? `${clean.slice(0, limit)}… (${clean.length - limit} more)` : clean;
 }
 
-export const oneLine = (text: string, limit = 200) => plain(text, limit).replace(/\s+/g, ' ').trim();
+export const oneLine = (text: string, limit = 200) =>
+  plain(text, limit).replace(/\s+/g, ' ').trim();
 
 /**
  * Marks text that a stranger wrote. The number is new every time, so the text can't close the mark

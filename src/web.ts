@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright-core';
 import { underHost } from './catalog.ts';
@@ -24,17 +25,28 @@ interface Session {
   headless: boolean;
   browser?: Browser | undefined;
   page?: Page | undefined;
-  /** The last page outline the agent got, to say what changed and to describe an element. */
+  /** The last page outline the agent got, to say what changed. */
   outline: string;
+  /** What the references in it stood for, and on which page. */
+  seen?: { page: Page; turn: number; lines: Map<string, string> } | undefined;
   notes: string[];
   lastOpen: number;
   idle?: NodeJS.Timeout;
 }
 
+/** What a person is asked about. It has to be the same thing when they say yes. */
+export interface Target {
+  page: Page;
+  turn: number;
+  ref: string;
+  what: string;
+}
+
 export type Health = 'ok' | 'needs_login' | 'blocked' | 'unsure';
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-const LOGIN_PATH = /(^|[/_.-])(log-?in|sign-?in|signin|auth|sso|session\/new|authenticate)([/_.?-]|$)/i;
+const LOGIN_PATH =
+  /(^|[/_.-])(log-?in|sign-?in|signin|auth|sso|session\/new|authenticate)([/_.?-]|$)/i;
 const CHECK_TITLE =
   /^(just a moment|attention required|access denied|verify you are human|are you a robot|robot check|security check|pardon our interruption|human verification)/i;
 const CHECK_FRAME =
@@ -68,6 +80,8 @@ export function localTarget(web: WebConfig): string | undefined {
 export class Browsers {
   readonly #sessions = new Map<string, Session>();
   readonly #queues = new Map<string, Promise<unknown>>();
+  /** How often a tab went to another page. References only mean something on the page they're from. */
+  readonly #turns = new WeakMap<Page, number>();
 
   /** One thing at a time in each browser. Two agents in one tab would trip over each other. */
   run<T>(id: string, work: () => Promise<T>): Promise<T> {
@@ -106,7 +120,7 @@ export class Browsers {
     await fence.start();
     try {
       const chrome = startChrome({ profile, proxyPort: fence.port, url: web.start });
-      const stop = () => void chrome.process.kill('SIGTERM');
+      const stop = () => quit(chrome);
       if (finish.aborted) stop();
       else finish.addEventListener('abort', stop, { once: true });
       const started = Date.now();
@@ -195,10 +209,15 @@ export class Browsers {
         fence.stop();
         if (this.#sessions.get(service.id) === mine) this.#sessions.delete(service.id);
       });
-      writeFileSync(join(profile, 'remora.json'), JSON.stringify({ port, pid: chrome.process.pid }), {
-        mode: 0o600,
-      });
+      writeFileSync(
+        join(profile, 'remora.json'),
+        JSON.stringify({ port, pid: chrome.process.pid }),
+        {
+          mode: 0o600,
+        },
+      );
     }
+    session.fence.rules.learning = false;
     session.fence.rules.hosts = web.hosts;
     session.fence.rules.loads = web.loads;
     if (!session.browser?.isConnected()) await this.#attach(session);
@@ -217,7 +236,9 @@ export class Browsers {
           `The browser didn't start (exit ${session.chrome.process.exitCode}). ${START_HELP}`,
         );
       }
-      const up = await fetch(`http://127.0.0.1:${session.port}/json/version`).catch(() => undefined);
+      const up = await fetch(`http://127.0.0.1:${session.port}/json/version`).catch(
+        () => undefined,
+      );
       if (up?.ok) break;
       if (Date.now() > until) throw new RemoraError('ERROR', 'The browser took too long to start.');
       await sleep(100);
@@ -231,6 +252,10 @@ export class Browsers {
     // A page must not put files on this computer.
     await control.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
     const watch = (page: Page) => {
+      this.#turns.set(page, 0);
+      page.on('framenavigated', (frame) => {
+        if (frame === page.mainFrame()) this.#turns.set(page, (this.#turns.get(page) ?? 0) + 1);
+      });
       page.on('dialog', (dialog) => {
         session.notes.push(`The page said: ${oneLine(dialog.message())} (dismissed)`);
         dialog.dismiss().catch(() => {});
@@ -325,7 +350,9 @@ export class Browsers {
 
   async #assess(service: Service, page: Page, status?: number): Promise<Health> {
     this.#onSite(service, page);
-    const found = await page.evaluate(signs).catch(() => ({ password: false, frames: [], text: '' }));
+    const found = await page
+      .evaluate(signs)
+      .catch(() => ({ password: false, frames: [], text: '' }));
     const url = new URL(page.url());
     const health = judge(url, await page.title().catch(() => ''), status, found);
     if (health === 'blocked') {
@@ -338,7 +365,10 @@ export class Browsers {
     return health;
   }
 
-  async open(service: Service, target: string | undefined): Promise<{ text: string; health: Health }> {
+  async open(
+    service: Service,
+    target: string | undefined,
+  ): Promise<{ text: string; health: Health }> {
     const web = service.web!;
     const url = webUrl(service, target);
     const session = await this.#session(service);
@@ -347,7 +377,10 @@ export class Browsers {
     session.lastOpen = Date.now();
     let status: number | undefined;
     try {
-      const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+      const response = await page.goto(url.href, {
+        waitUntil: 'domcontentloaded',
+        timeout: 45_000,
+      });
       status = response?.status();
     } catch (error) {
       const why = oneLine((error as Error).message.split('\n')[0]!);
@@ -389,25 +422,52 @@ export class Browsers {
   async snapshot(service: Service, diff: boolean): Promise<string> {
     const { session, page } = await this.#ready(service);
     const before = session.outline;
-    session.outline = await page.ariaSnapshot({ mode: 'ai' });
+    const turn = this.#turns.get(page) ?? 0;
+    session.outline = await outline(page);
+    session.seen = { page, turn, lines: references(session.outline) };
     if (!diff || !before) return this.#give(session, page, session.outline);
     const had = new Set(before.split('\n'));
     const added = session.outline.split('\n').filter((line) => !had.has(line));
     return this.#give(session, page, added.length > 0 ? added.join('\n') : '(Nothing changed)');
   }
 
-  #element(page: Page, ref: string): Locator {
-    if (!/^(f\d+)?e\d+$/.test(ref)) {
-      throw new RemoraError('USAGE', `"${oneLine(ref, 30)}" isn't a reference. They look like e12.`);
+  /** What a reference stands for, in the words of the page, for a person who has to say yes. */
+  target(service: Service, ref: string): Target {
+    const session = this.#sessions.get(service.id);
+    if (!session?.page) {
+      throw new RemoraError('USAGE', `No page is open. Run: remora web open ${service.id}`);
     }
-    return page.locator(`aria-ref=${ref}`);
+    const { page, seen } = session;
+    const turn = this.#turns.get(page) ?? 0;
+    if (!ref) return { page, turn, ref, what: 'whatever has the focus' };
+    if (!/^(f\d+)?e\d+$/.test(ref)) {
+      throw new RemoraError(
+        'USAGE',
+        `"${oneLine(ref, 30)}" isn't a reference. They look like e12.`,
+      );
+    }
+    const what = seen?.page === page && seen.turn === turn ? seen.lines.get(ref) : undefined;
+    if (what === undefined) throw gone(ref);
+    return { page, turn, ref, what };
   }
 
-  /** What an element is, in the words of the page, for a person who has to say yes. */
-  describe(service: Service, ref: string): string {
-    const outline = this.#sessions.get(service.id)?.outline ?? '';
-    const line = outline.split('\n').find((one) => one.includes(`[ref=${ref}]`));
-    return line ? oneLine(line.replace(/\[ref=[^\]]+\]|\[cursor=[^\]]+\]/g, '').replace(/^\s*-\s*/, '')) : ref;
+  #element(service: Service, ref: string): Locator {
+    return this.target(service, ref).page.locator(`aria-ref=${ref}`);
+  }
+
+  /** Someone may have said yes a while ago. The page has to be the one they said yes to. */
+  async #same(
+    session: Session,
+    page: Page,
+    { page: then, turn, ref, what }: Target,
+  ): Promise<void> {
+    const same = page === then && this.#turns.get(page) === turn;
+    if (same && (!ref || references(await outline(page)).get(ref) === what)) return;
+    session.seen = undefined;
+    throw new RemoraError(
+      'ERROR',
+      'The page changed since you asked, so nothing was done. Take a new snapshot and ask again.',
+    );
   }
 
   address(service: Service): string {
@@ -415,9 +475,9 @@ export class Browsers {
   }
 
   async follow(service: Service, ref: string) {
-    const { page } = await this.#ready(service);
+    await this.#ready(service);
     const href = await this.#found(
-      this.#element(page, ref).evaluate(
+      this.#element(service, ref).evaluate(
         (el) => (el.closest('a[href]') as HTMLAnchorElement | null)?.href ?? '',
       ),
       ref,
@@ -434,21 +494,20 @@ export class Browsers {
     } catch (error) {
       const why = (error as Error).message;
       if (/aria-ref|No element|not found|detached|Timeout/i.test(why)) {
-        throw new RemoraError(
-          'ERROR',
-          `${ref} can't be used: it's gone, hidden or covered. Take a new snapshot.`,
-        );
+        throw gone(ref);
       }
       throw new RemoraError('ERROR', oneLine(why.split('\n')[0]!));
     }
   }
 
-  async act(service: Service, action: string, ref: string, value: string): Promise<string> {
+  async act(service: Service, action: string, target: Target, value: string): Promise<string> {
     const { session, page } = await this.#ready(service);
+    await this.#same(session, page, target);
+    const { ref } = target;
     if (action === 'press' && !ref) {
       await page.keyboard.press(value);
     } else {
-      const element = this.#element(page, ref);
+      const element = page.locator(`aria-ref=${ref}`);
       const options = { timeout: ACT_MS };
       await this.#found(
         action === 'click'
@@ -471,7 +530,7 @@ export class Browsers {
   async scroll(service: Service, where: string): Promise<string> {
     const { session, page } = await this.#ready(service);
     if (/^(f\d+)?e\d+$/.test(where)) {
-      await this.#found(this.#element(page, where).scrollIntoViewIfNeeded(), where);
+      await this.#found(this.#element(service, where).scrollIntoViewIfNeeded(), where);
     } else {
       await page.evaluate((to) => {
         const step = innerHeight * 0.85;
@@ -487,9 +546,15 @@ export class Browsers {
   async waitFor(service: Service, text: string, seconds: number): Promise<string> {
     const { session, page } = await this.#ready(service);
     try {
-      await page.getByText(text).first().waitFor({ timeout: seconds * 1000 });
+      await page
+        .getByText(text)
+        .first()
+        .waitFor({ timeout: seconds * 1000 });
     } catch {
-      throw new RemoraError('ERROR', `"${oneLine(text, 80)}" didn't appear within ${seconds} seconds.`);
+      throw new RemoraError(
+        'ERROR',
+        `"${oneLine(text, 80)}" didn't appear within ${seconds} seconds.`,
+      );
     }
     return this.#summary(session, page);
   }
@@ -523,10 +588,13 @@ export class Browsers {
   async screenshot(service: Service, ref: string | undefined, full: boolean): Promise<string> {
     const { page } = await this.#ready(service);
     const dir = privateDir(shotDir());
-    mkdirSync(dir, { recursive: true });
+    for (const name of readdirSync(dir)) {
+      const old = join(dir, name);
+      if (statSync(old).mtimeMs < Date.now() - 86_400_000) rmSync(old, { force: true });
+    }
     const path = join(dir, `${service.id}-${Date.now()}.png`);
     const image = ref
-      ? await this.#found(this.#element(page, ref).screenshot(), ref)
+      ? await this.#found(this.#element(service, ref).screenshot(), ref)
       : await page.screenshot({ fullPage: full });
     writeFileSync(path, image, { mode: 0o600 });
     return path;
@@ -535,7 +603,7 @@ export class Browsers {
   async html(service: Service, ref: string): Promise<string> {
     const { session, page } = await this.#ready(service);
     const html = await this.#found(
-      this.#element(page, ref).evaluate((el) => {
+      this.#element(service, ref).evaluate((el) => {
         const copy = el.cloneNode(true) as Element;
         // What someone typed into a password field, and hidden tokens, are nobody's business.
         for (const input of [copy, ...copy.querySelectorAll('input')]) {
@@ -563,16 +631,84 @@ export class Browsers {
     session.browser = undefined;
   }
 
+  /** The person didn't finish. Their window stays for a while, inside the fence again. */
+  letGo(id: string): void {
+    const session = this.#sessions.get(id);
+    if (!session) return;
+    session.fence.rules.learning = false;
+    clearTimeout(session.idle);
+    session.idle = setTimeout(() => void this.close(id), IDLE_MS);
+    session.idle.unref();
+  }
+
   async takeBack(service: Service): Promise<string> {
-    const learned = this.#sessions.get(service.id);
-    if (learned) learned.fence.rules.learning = false;
     const session = await this.#session(service);
     const page = await this.#page(session);
     await this.#settle(page);
     const health = await this.#assess(service, page);
-    if (health === 'needs_login') throw needsLogin(service, 'the site still shows its sign-in page');
+    if (health === 'needs_login')
+      throw needsLogin(service, 'the site still shows its sign-in page');
     return this.#summary(session, page);
   }
+}
+
+/** Closes a browser that nothing controls the way its own window would, so it saves the login. */
+function quit(chrome: Chrome): void {
+  // On Windows a signal kills. Without "/f", taskkill asks.
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(chrome.process.pid)], {
+      stdio: 'ignore',
+      windowsHide: true,
+    }).on('error', () => {});
+  } else chrome.process.kill('SIGTERM');
+}
+
+const gone = (ref: string) =>
+  new RemoraError(
+    'ERROR',
+    `${ref} can't be used: it's gone, hidden or covered. Take a new snapshot.`,
+  );
+
+const SECRET_FIELDS =
+  'input[type=password], input[autocomplete*=password], input[autocomplete=one-time-code], input[autocomplete=cc-number], input[autocomplete=cc-csc]';
+
+/** The outline of a page, without what someone typed into a field for secrets. */
+async function outline(page: Page): Promise<string> {
+  const found = await Promise.all(
+    page.frames().map((frame) =>
+      frame
+        .locator(SECRET_FIELDS)
+        .evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))
+        .catch(() => []),
+    ),
+  );
+  const secrets = found.flat().filter(Boolean);
+  const text = await page.ariaSnapshot({ mode: 'ai' });
+  if (secrets.length === 0) return text;
+  return text
+    .split('\n')
+    .map((line) => {
+      const at = line.lastIndexOf(']: ');
+      if (at < 0) return line;
+      const value = line.slice(at + 3);
+      const has = secrets.some(
+        (one) => value.includes(one) || value.includes(JSON.stringify(one).slice(1, -1)),
+      );
+      return has ? `${line.slice(0, at)}]: (hidden by remora)` : line;
+    })
+    .join('\n');
+}
+
+/** Each reference with its role and name. A value or a focus may change without it being another. */
+export function references(text: string): Map<string, string> {
+  const all = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const ref = /\[ref=(\w+)\]/.exec(line)?.[1];
+    if (!ref) continue;
+    const what = line.slice(0, line.indexOf(`[ref=${ref}]`)).replace(/ \[active\]/, '');
+    all.set(ref, oneLine(what.replace(/^\s*- '?/, '')));
+  }
+  return all;
 }
 
 const START_HELP =

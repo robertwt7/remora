@@ -14,7 +14,9 @@ function startDaemon(): void {
   const path = logPath();
   if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > 1_000_000) truncateSync(path);
   const log = openSync(path, 'a', 0o600);
-  const entry = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? 'cli.ts' : 'cli.js', import.meta.url));
+  const entry = fileURLToPath(
+    new URL(import.meta.url.endsWith('.ts') ? 'cli.ts' : 'cli.js', import.meta.url),
+  );
   const env = { ...process.env };
   // These belong to whoever ran the command, not to the process that serves everyone.
   for (const name of Object.keys(env)) {

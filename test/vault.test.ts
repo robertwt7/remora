@@ -63,7 +63,13 @@ test('nothing private is in the files', async () => {
       .filter((name) => name.startsWith(`${n}.`))
       .map((name) => readFileSync(join(dir, name))),
   ).toString('latin1');
-  for (const secret of ['sk-very-secret', 'sk-newer-secret', 'api.acme.test', token, 'a good pass']) {
+  for (const secret of [
+    'sk-very-secret',
+    'sk-newer-secret',
+    'api.acme.test',
+    token,
+    'a good pass',
+  ]) {
     assert.ok(!all.includes(secret), secret);
   }
 });

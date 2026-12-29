@@ -36,7 +36,9 @@ export function socketPath(): string {
   const path = join(dataDir(), 'daemon.sock');
   // A socket's path has a hard limit of about a hundred bytes.
   if (Buffer.byteLength(path) > 100) {
-    throw new Error(`The folder ${dataDir()} has too long a path. Set REMORA_HOME to a shorter one.`);
+    throw new Error(
+      `The folder ${dataDir()} has too long a path. Set REMORA_HOME to a shorter one.`,
+    );
   }
   return path;
 }

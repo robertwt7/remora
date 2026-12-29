@@ -32,16 +32,28 @@ async function shop() {
       return void response.writeHead(303, { location: '/' }).end();
     }
     if (request.url === '/login') {
-      return page('Sign in', '<form method="post"><input name="user"><input type="password" name="pass"><button>Go</button></form>');
+      return page(
+        'Sign in',
+        '<form method="post"><input name="user"><input type="password" name="pass"><button>Go</button></form>',
+      );
     }
     if (!sessions.has(sid)) return void response.writeHead(303, { location: '/login' }).end();
     if (request.url === '/order' && request.method === 'POST') {
       state.posted.push(request.body);
       return page('Ordered', '<h1>Thank you</h1>');
     }
-    if (request.url === '/away') return void response.writeHead(303, { location: stranger.url }).end();
+    if (request.url === '/password') {
+      return page(
+        'Form',
+        '<h1>Form</h1><input aria-label="Name" value="sam"><div style="opacity:0"><input type="text" autocomplete="current-password" aria-label="Pass" value="hunter22"></div>',
+      );
+    }
+    if (request.url === '/away')
+      return void response.writeHead(303, { location: stranger.url }).end();
     if (request.url === '/leak') {
-      return page('Leak', `<h1>Leak</h1><p id="out">trying</p><script>
+      return page(
+        'Leak',
+        `<h1>Leak</h1><p id="out">trying</p><script>
         const go = async () => {
           const at = '${stranger.url}';
           await Promise.allSettled([
@@ -53,7 +65,8 @@ async function shop() {
           navigator.sendBeacon(at + '/beacon', 'x');
           document.getElementById('out').textContent = 'done trying';
         };
-        go();</script>`);
+        go();</script>`,
+      );
     }
     page(
       'My shop',
@@ -103,7 +116,11 @@ const login = async (r: Home, server: Site) => {
 async function chromePid(r: Home): Promise<number | undefined> {
   const { readlinkSync } = await import('node:fs');
   try {
-    return Number(readlinkSync(join(r.dir, 'r', 'browsers', 'shop', 'SingletonLock')).split('-').at(-1));
+    return Number(
+      readlinkSync(join(r.dir, 'r', 'browsers', 'shop', 'SingletonLock'))
+        .split('-')
+        .at(-1),
+    );
   } catch {
     return undefined;
   }
@@ -111,7 +128,8 @@ async function chromePid(r: Home): Promise<number | undefined> {
 
 test('a website, from signing in to letting go', { skip }, async (t) => {
   const [r, { server, stranger, state, sessions }] = await Promise.all([home(), shop()]);
-  let ref = (outline: string, what: RegExp) => /\[ref=(\w+)\]/.exec(outline.split('\n').find((l) => what.test(l)) ?? '')?.[1] ?? '';
+  let ref = (outline: string, what: RegExp) =>
+    /\[ref=(\w+)\]/.exec(outline.split('\n').find((l) => what.test(l)) ?? '')?.[1] ?? '';
 
   await t.test('a window that was closed without signing in', async () => {
     const done = await login(r, server);
@@ -134,7 +152,10 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
   await t.test('reading', async () => {
     const { out } = await r.run(['web', 'read', 'shop']);
     assert.match(out, /<from-the-web id="\w{12}"/);
-    assert.match(out, /# Hello Sam[\s\S]*order of 3 fish is on[\s\S]*\n- One\n- Two[\s\S]*\| Fish \| 3 \|/);
+    assert.match(
+      out,
+      /# Hello Sam[\s\S]*order of 3 fish is on[\s\S]*\n- One\n- Two[\s\S]*\| Fish \| 3 \|/,
+    );
     assert.ok(!out.includes('hidden words') && !out.includes('Menu'), out);
     const shot = (await r.run(['web', 'screenshot', 'shop'])).out.trim();
     assert.equal(readFileSync(shot).subarray(1, 4).toString(), 'PNG');
@@ -149,8 +170,12 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     assert.equal(fill.code, 6);
     assert.match(fill.err, /fill textbox "Note".* with "extra ice"/);
     await r.person(['approve', '1', '--while']);
-    assert.equal((await r.run(['wait', '1'])).code, 0);
-    assert.equal((await r.run(['web', 'select', 'shop', ref(outline, /combobox "Size"/), 'large'])).code, 0);
+    const filled = await r.run(['wait', '1']);
+    assert.equal(filled.code, 0, filled.err);
+    assert.equal(
+      (await r.run(['web', 'select', 'shop', ref(outline, /combobox "Size"/), 'large'])).code,
+      0,
+    );
     const html = (await r.run(['web', 'html', 'shop', ref(outline, /main/) || button])).out;
     assert.ok(!html.includes('hidden-token'));
     const click = await r.run(['web', 'click', 'shop', button]);
@@ -163,6 +188,36 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     assert.equal((await r.run(['web', 'click', 'shop', button])).code, 5);
   });
 
+  await t.test('a yes counts for what the person saw', async () => {
+    await r.person(['rule', 'shop', 'remove', 'click']);
+    await r.run(['stop']); // Ends the fifteen minutes from before.
+    await r.person(['unlock']);
+    assert.equal((await r.run(['web', 'open', 'shop'])).code, 0);
+    const button = ref((await r.run(['web', 'snapshot', 'shop'])).out, /button "Order now"/);
+    const click = await r.run(['web', 'click', 'shop', button, '--wait', '0']);
+    assert.equal(click.code, 6, click.err);
+    // The agent loads the page again while the person makes up their mind.
+    await r.run(['web', 'open', 'shop']);
+    await r.run(['web', 'snapshot', 'shop']);
+    await r.person(['approve', '1', '--yes']);
+    const late = await r.run(['wait', '1']);
+    assert.equal(late.code, 1);
+    assert.match(late.err, /The page changed since you asked/);
+    assert.equal(state.posted.length, 1);
+    assert.equal((await r.run(['web', 'click', 'shop', 'e9999'])).code, 1);
+    // Another place to go needs the person too.
+    const wider = await r.run(['login', server.url, '--as', 'shop', '--host', 'evil.test']);
+    assert.equal(wider.code, 5, wider.err);
+  });
+
+  await t.test('a typed password stays with the person', async () => {
+    await r.run(['web', 'open', 'shop', '/password']);
+    const { out } = await r.run(['web', 'snapshot', 'shop']);
+    assert.match(out, /textbox "Name".*: sam/);
+    assert.match(out, /hidden by remora/);
+    assert.ok(!out.includes('hunter22'), out);
+  });
+
   await t.test('nothing gets out to a stranger', async () => {
     assert.equal((await r.run(['web', 'open', 'shop', stranger.url])).code, 5);
     assert.equal((await r.run(['web', 'open', 'shop', 'file:///etc/passwd'])).code, 5);
@@ -173,7 +228,8 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     const tried = await r.run(['web', 'wait-for', 'shop', 'done trying']);
     assert.equal(tried.code, 0, tried.err);
     assert.deepEqual(stranger.seen, []);
-    const outline = (await r.run(['web', 'open', 'shop'])) && (await r.run(['web', 'snapshot', 'shop'])).out;
+    const outline =
+      (await r.run(['web', 'open', 'shop'])) && (await r.run(['web', 'snapshot', 'shop'])).out;
     assert.equal((await r.run(['web', 'follow', 'shop', ref(outline, /link "Stranger"/)])).code, 5);
     assert.equal((await r.run(['web', 'follow', 'shop', ref(outline, /link "Leak"/)])).code, 0);
     assert.match((await r.run(['status', 'shop'])).out, /Refused since it opened: .*127\.0\.0\.1/);
@@ -188,6 +244,8 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     assert.equal(handoff.code, 6, handoff.err);
     const list = (await r.run(['approve', '--list'])).out;
     assert.match(list, /needs you in shop[\s\S]*A check/);
+    const meanwhile = await r.run(['web', 'open', 'shop']);
+    assert.equal(meanwhile.code, 6, 'the window belongs to the person now');
     const id = /#(\d+)/.exec(list)![1]!;
     state.check = false;
     assert.equal((await r.run(['done', 'shop'])).code, 0);
@@ -205,9 +263,21 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
   });
 
   await t.test('a daemon that was killed leaves no browser without a fence', async () => {
-    const pid = Number(/"pid": ?(\d+)/.exec(readFileSync(join(r.dir, 'r', 'browsers', 'shop', 'remora.json'), 'utf8'))![1]);
-    const daemon = (await (await import('node:child_process')).execFileSync('pgrep', ['-f', 'cli.ts daemon'])).toString().trim().split('\n').map(Number);
-    const mine = daemon.find((one) => readFileSync(`/proc/${one}/environ`, 'utf8').includes(r.dir))!;
+    const pid = Number(
+      /"pid": ?(\d+)/.exec(
+        readFileSync(join(r.dir, 'r', 'browsers', 'shop', 'remora.json'), 'utf8'),
+      )![1],
+    );
+    const daemon = (
+      await (await import('node:child_process')).execFileSync('pgrep', ['-f', 'cli.ts daemon'])
+    )
+      .toString()
+      .trim()
+      .split('\n')
+      .map(Number);
+    const mine = daemon.find((one) =>
+      readFileSync(`/proc/${one}/environ`, 'utf8').includes(r.dir),
+    )!;
     process.kill(mine, 'SIGKILL');
     await r.person(['unlock']);
     await signOutAndIn();

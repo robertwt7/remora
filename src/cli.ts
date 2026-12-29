@@ -23,7 +23,16 @@ import {
 } from './terminal.ts';
 import { ago, oneLine, plain } from './text.ts';
 import { EXIT, RemoraError } from './types.ts';
-import type { ApiConfig, Auth, Kind, LogEvent, McpConfig, Permissions, Service, WebConfig } from './types.ts';
+import type {
+  ApiConfig,
+  Auth,
+  Kind,
+  LogEvent,
+  McpConfig,
+  Permissions,
+  Service,
+  WebConfig,
+} from './types.ts';
 import { VERSION } from './version.ts';
 
 const usage = (message: string) => new RemoraError('USAGE', message);
@@ -70,9 +79,13 @@ let given: string | undefined;
 async function passphrase(prompt = 'Passphrase: '): Promise<string> {
   if (given !== undefined) return given;
   if (!interactive()) {
-    throw new RemoraError('REFUSED', 'Only a person can do this. Run it in a terminal of your own.');
+    throw new RemoraError(
+      'REFUSED',
+      'Only a person can do this. Run it in a terminal of your own.',
+    );
   }
-  return question(prompt, true);
+  given = await question(prompt, true);
+  return given;
 }
 
 async function setup(noPassphrase = false): Promise<void> {
@@ -125,6 +138,22 @@ async function open(): Promise<void> {
       say((error as Error).message);
     }
   }
+}
+
+/** Looks at something. Where agents need a token, a person shows who they are instead. */
+async function look<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!process.env.REMORA_AGENT_TOKEN) {
+    const vault = await ask<VaultState>('vault');
+    if (
+      vault.unlocked &&
+      vault.passphrase &&
+      (await ask<{ requireAgent: boolean }>('settings')).requireAgent
+    ) {
+      if (given !== undefined || interactive())
+        return ask<T>(cmd, { ...args, passphrase: await passphrase() });
+    }
+  }
+  return ask<T>(cmd, args);
 }
 
 /** Runs something only a person may do: with the passphrase, when there is one. */
@@ -206,14 +235,15 @@ async function login(raw: string[]): Promise<void> {
   const isAddress = /^https?:\/\//i.test(what) || (what.includes('.') && !CATALOG[what]);
   const entry: CatalogEntry | undefined = CATALOG[what.toLowerCase()];
   const fromKeyboard = !values['token-stdin'] && !values['client-secret-stdin'];
-  if (given !== undefined && !fromKeyboard) throw usage('Only one thing can come from standard input.');
+  if (given !== undefined && !fromKeyboard)
+    throw usage('Only one thing can come from standard input.');
   await open();
 
   // Something that was signed in to before keeps its address and its rules.
   const known = (values.as ?? what).toLowerCase();
-  const status = await ask<{ services: { id: string }[] }>('status');
+  const status = await look<{ services: { id: string }[] }>('status');
   const saved = status.services.some((one) => one.id === known)
-    ? await ask<Saved>('config', { id: known })
+    ? await look<Saved>('config', { id: known })
     : undefined;
 
   let service: Partial<Service> & { id: string; kind: Kind; label: string };
@@ -228,13 +258,23 @@ async function login(raw: string[]): Promise<void> {
   if (saved && !wantsNew) {
     const { id, kind, label, api, mcp, web } = saved;
     service = { id, kind, label, ...(api && { api }), ...(mcp && { mcp }), ...(web && { web }) };
-    method = kind === 'web' ? 'web' : kind === 'mcp' && !mcp?.auth && !mcp?.command ? 'browser' : 'key';
+    method =
+      kind === 'web' ? 'web' : kind === 'mcp' && !mcp?.auth && !mcp?.command ? 'browser' : 'key';
+    if (service.web) {
+      const { web } = service;
+      service.web = {
+        ...web,
+        hosts: [...new Set([...web.hosts, ...(values.host ?? [])])],
+        ...(values.check ? { check: values.check } : {}),
+      };
+    }
     if (saved.oauth) {
       method = values.device || (api?.oauth && !api.oauth.authorize) ? 'device' : 'oauth';
       values['client-id'] ??= saved.oauth.clientId;
       if (saved.oauth.scope) values.scope ??= saved.oauth.scope;
       oauth = api?.oauth ?? oauth;
-      if (!oauth) throw usage(`Sign in again with the options you used at first, or: remora logout ${id}`);
+      if (!oauth)
+        throw usage(`Sign in again with the options you used at first, or: remora logout ${id}`);
     }
     if (saved.user !== undefined) userName ??= 'User name';
   } else if (customApi || (!entry && values.authorize)) {
@@ -296,10 +336,14 @@ async function login(raw: string[]): Promise<void> {
     method = 'web';
   } else if (entry) {
     const usual = entry.prefer ?? (entry.api ? 'api' : 'mcp');
-    const kind =
-      bare.has('mcp') ? 'mcp' : bare.has('api') || values.key || values.oauth || values.device ? 'api' : usual;
+    const kind = bare.has('mcp')
+      ? 'mcp'
+      : bare.has('api') || values.key || values.oauth || values.device
+        ? 'api'
+        : usual;
     const config = entry[kind];
-    if (!config) throw usage(`${entry.label} has no ${kind === 'api' ? 'API' : 'MCP server'} in the list.`);
+    if (!config)
+      throw usage(`${entry.label} has no ${kind === 'api' ? 'API' : 'MCP server'} in the list.`);
     const id = known === what.toLowerCase() && kind !== usual ? `${known}-${kind}` : known;
     service = { id, kind, label: entry.label, [kind]: config };
     method = kind === 'mcp' ? (entry.mcp!.auth ? 'key' : 'browser') : 'key';
@@ -308,7 +352,9 @@ async function login(raw: string[]): Promise<void> {
     }
     if (values.device) method = 'device';
   } else {
-    const close = Object.keys(CATALOG).filter((id) => id.startsWith(what.slice(0, 3).toLowerCase()));
+    const close = Object.keys(CATALOG).filter((id) =>
+      id.startsWith(what.slice(0, 3).toLowerCase()),
+    );
     throw usage(
       `"${oneLine(what, 40)}" isn't in the list.${close.length > 0 ? ` Did you mean ${close.join(' or ')}?` : ''}\n` +
         `For a website, give its address: remora login example.com\n` +
@@ -316,10 +362,14 @@ async function login(raw: string[]): Promise<void> {
         `For another MCP server: remora login ${oneLine(what, 40)} --mcp https://mcp.example.com/mcp`,
     );
   }
-  if ((values.oauth || values.device) && !oauth) throw usage(`${service.label} has no OAuth in the list.`);
+  if ((values.oauth || values.device) && !oauth)
+    throw usage(`${service.label} has no OAuth in the list.`);
 
   const request: Record<string, unknown> = { service, method, check: !values['no-check'] };
   if (values.scope) request.scope = values.scope;
+  const { requireAgent } = await ask<{ requireAgent: boolean }>('settings');
+  const wider = saved?.web && service.web?.hosts.some((host) => !saved.web!.hosts.includes(host));
+  if (requireAgent || wider) request.passphrase = await passphrase();
   if (values.read || values.write) {
     const permissions: Partial<Permissions> = {};
     if (values.read) permissions.read = values.read as Permissions['read'];
@@ -331,7 +381,9 @@ async function login(raw: string[]): Promise<void> {
   if (method === 'web') {
     const note = siteNote(new URL(service.web!.start).hostname);
     if (note) {
-      say(`${onErr('yellow', 'Before you go on:')} ${note.note}${note.link ? `\n${note.link}` : ''}\n`);
+      say(
+        `${onErr('yellow', 'Before you go on:')} ${note.note}${note.link ? `\n${note.link}` : ''}\n`,
+      );
       if (interactive() && !/^y/i.test(await question('Go on? [y/N] '))) {
         throw new RemoraError('ERROR', 'Nothing changed.');
       }
@@ -340,8 +392,12 @@ async function login(raw: string[]): Promise<void> {
     request.oauth = oauth;
     request.clientId = values['client-id'];
     if (!request.clientId) {
-      say(`${service.label} wants to know which app is asking, so you need an OAuth client of your own.`);
-      say('docs/SERVICES.md says how to make one. Its callback address is http://127.0.0.1/callback\n');
+      say(
+        `${service.label} wants to know which app is asking, so you need an OAuth client of your own.`,
+      );
+      say(
+        'docs/SERVICES.md says how to make one. Its callback address is http://127.0.0.1/callback\n',
+      );
       request.clientId = await question('Client id: ');
     }
     if (values['client-secret-stdin']) request.clientSecret = await firstLine();
@@ -361,9 +417,13 @@ async function login(raw: string[]): Promise<void> {
         );
       }
       if (entry?.keyPage) {
-        say(`Make a key here, with as few rights as you need:\n${onErr('underline', entry.keyPage)}\n`);
+        say(
+          `Make a key here, with as few rights as you need:\n${onErr('underline', entry.keyPage)}\n`,
+        );
       }
-      request.token = (await question(`${service.label} ${entry?.keyName ?? 'key'}: `, true)).trim();
+      request.token = (
+        await question(`${service.label} ${entry?.keyName ?? 'key'}: `, true)
+      ).trim();
     }
   }
 
@@ -380,7 +440,8 @@ async function login(raw: string[]): Promise<void> {
       say(`A browser window is opening. Sign in to ${service.label} there, as you always do.`);
       say(
         interactive()
-          ? "When you see your account, close the window, or press Enter here. Remora can't see what you type."
+          ? // On a Mac, an app goes on after its last window.
+            `When you see your account, ${process.platform === 'darwin' ? '' : 'close the window, or '}press Enter here. Remora can't see what you type.`
           : "When you see your account, close the window. Remora can't see what you type.",
       );
       if (interactive()) {
@@ -456,7 +517,7 @@ const STATE: Record<string, string> = {
 async function status(args: string[]): Promise<void> {
   const { values, positionals } = parse(args, { json: flag }, 0, 1);
   if (positionals[0]) {
-    const view = await ask<View>('show', { id: positionals[0] });
+    const view = await look<View>('show', { id: positionals[0] });
     if (values.json) return json(view);
     out(`${onOut('bold', view.id)}  ${view.label}, ${view.kind}, ${STATE[view.state]}`);
     out(`At: ${view.where}`);
@@ -469,7 +530,7 @@ async function status(args: string[]): Promise<void> {
     }
     return;
   }
-  const all = await ask<{
+  const all = await look<{
     exists: boolean;
     locked?: boolean;
     waiting?: number;
@@ -478,7 +539,9 @@ async function status(args: string[]): Promise<void> {
   if (values.json) return json(all);
   if (!all.exists) return out('Nothing here yet. Start with: remora login github');
   if (all.locked) {
-    out(`Locked, with ${all.services.length} connection${all.services.length === 1 ? '' : 's'}. A person can run: remora unlock`);
+    out(
+      `Locked, with ${all.services.length} connection${all.services.length === 1 ? '' : 's'}. A person can run: remora unlock`,
+    );
     process.exitCode = EXIT.LOCKED;
     return;
   }
@@ -518,7 +581,7 @@ async function rules(args: string[]): Promise<void> {
   const changes = values.read || values.write;
   const view = changes
     ? await asPerson<View>('rules', { id, read: values.read, write: values.write })
-    : await ask<View>('show', { id });
+    : await look<View>('show', { id });
   if (values.json) return json(view.permissions);
   printRules(view);
 }
@@ -537,21 +600,32 @@ async function hosts(args: string[]): Promise<void> {
   const { values, positionals } = parse(args, { load: flag }, 1, 3);
   const [id, action, host] = positionals;
   if (!action) {
-    const view = await ask<View>('show', { id });
+    const view = await look<View>('show', { id });
     if (!view.hosts) throw usage(`${id} isn't a website.`);
     out(`The agent may visit:\n${view.hosts.map((one) => `  ${one}`).join('\n')}`);
-    out(`Pages may load from:\n${view.loads!.map((one) => `  ${one}`).join('\n') || '  (nothing else)'}`);
+    out(
+      `Pages may load from:\n${view.loads!.map((one) => `  ${one}`).join('\n') || '  (nothing else)'}`,
+    );
     return;
   }
-  if (!host || !['add', 'remove'].includes(action)) throw usage('Say: remora hosts <name> add <host>');
+  if (!host || !['add', 'remove'].includes(action))
+    throw usage('Say: remora hosts <name> add <host>');
   const key = action === 'remove' ? 'removeHosts' : values.load ? 'addLoads' : 'addHosts';
   await asPerson('rules', { id, [key]: [host] });
   say('Done.');
 }
 
 async function log(args: string[]): Promise<void> {
-  const { values, positionals } = parse(args, { json: flag, n: { type: 'string', short: 'n' } }, 0, 1);
-  const events = await ask<LogEvent[]>('log', { limit: Number(values.n ?? 50), service: positionals[0] });
+  const { values, positionals } = parse(
+    args,
+    { json: flag, n: { type: 'string', short: 'n' } },
+    0,
+    1,
+  );
+  const events = await look<LogEvent[]>('log', {
+    limit: Number(values.n ?? 50),
+    service: positionals[0],
+  });
   if (values.json) return json(events);
   if (events.length === 0) return out('Nothing has happened yet.');
   out(
@@ -577,7 +651,8 @@ interface Reply {
 
 function printReply(reply: Reply, include: boolean, file?: string): void {
   const good = reply.status < 400;
-  if (include) out(`HTTP ${reply.status}\n${reply.headers.map((pair) => pair.join(': ')).join('\n')}\n`);
+  if (include)
+    out(`HTTP ${reply.status}\n${reply.headers.map((pair) => pair.join(': ')).join('\n')}\n`);
   else say(onErr(good ? 'dim' : 'yellow', `HTTP ${reply.status}`));
   const body = Buffer.from(reply.body, 'base64');
   if (file) {
@@ -628,7 +703,10 @@ async function callApi(args: string[]): Promise<void> {
   const headers = (values.header ?? []).map((one) => pair(one, ':'));
   if (body && !headers.some(([name]) => name.toLowerCase() === 'content-type')) {
     const looksJson = /^\s*[[{]/.test(body.toString('utf8', 0, 20));
-    headers.push(['content-type', looksJson ? 'application/json' : 'application/x-www-form-urlencoded']);
+    headers.push([
+      'content-type',
+      looksJson ? 'application/json' : 'application/x-www-form-urlencoded',
+    ]);
   }
   const reply = await ask<Reply>('call', {
     id,
@@ -653,7 +731,10 @@ function printTool(result: ToolResult, asJson: boolean): void {
   else {
     for (const part of result.content ?? []) {
       if (part.type === 'text') out(part.text ?? '');
-      else if (part.data) out(`[${part.mimeType ?? part.type}, ${part.data.length} characters of base64: use --json]`);
+      else if (part.data)
+        out(
+          `[${part.mimeType ?? part.type}, ${part.data.length} characters of base64: use --json]`,
+        );
       else out(JSON.stringify(part));
     }
     if (!result.content?.length && result.structuredContent) json(result.structuredContent);
@@ -696,10 +777,15 @@ async function use(args: string[]): Promise<void> {
   try {
     input = JSON.parse(source);
   } catch {
-    throw usage(`The input has to be JSON: remora use ${positionals[0]} ${positionals[1]} '{"name": "value"}'`);
+    throw usage(
+      `The input has to be JSON: remora use ${positionals[0]} ${positionals[1]} '{"name": "value"}'`,
+    );
   }
   const [id, tool] = positionals;
-  printTool(await ask<ToolResult>('use', { id, tool, input, wait: seconds(values.wait) }), values.json ?? false);
+  printTool(
+    await ask<ToolResult>('use', { id, tool, input, wait: seconds(values.wait) }),
+    values.json ?? false,
+  );
 }
 
 async function web(args: string[]): Promise<void> {
@@ -728,7 +814,8 @@ async function web(args: string[]): Promise<void> {
   switch (action) {
     case 'fill':
     case 'select':
-      if (first === undefined || second === undefined) throw usage(`Say: remora web ${action} ${id} e12 "text"`);
+      if (first === undefined || second === undefined)
+        throw usage(`Say: remora web ${action} ${id} e12 "text"`);
       Object.assign(send, { ref: first, value: second });
       break;
     case 'press':
@@ -756,7 +843,10 @@ async function web(args: string[]): Promise<void> {
 
 async function wait(args: string[]): Promise<void> {
   const { values, positionals } = parse(args, { wait: text, json: flag }, 1);
-  const result = await ask<unknown>('wait', { id: Number(positionals[0]), wait: seconds(values.wait) });
+  const result = await ask<unknown>('wait', {
+    id: Number(positionals[0]),
+    wait: seconds(values.wait),
+  });
   if (typeof result === 'string') return out(result);
   const value = result as Reply & ToolResult;
   if (typeof value.body === 'string') return printReply(value, false);
@@ -773,12 +863,18 @@ async function run(args: string[]): Promise<void> {
   }
   let ready: (env: Record<string, string>) => void;
   const env = new Promise<Record<string, string>>((resolve) => (ready = resolve));
-  const relay = await start('run', { only: values.only?.split(','), strict: values.strict }, (event) => {
-    if (event.env) ready(event.env as Record<string, string>);
-    if (event.waiting) {
-      say(`remora: waiting for a person: ${String(event.title)}\nremora: they can run: remora approve ${String(event.waiting)}`);
-    }
-  });
+  const relay = await start(
+    'run',
+    { only: values.only?.split(','), strict: values.strict },
+    (event) => {
+      if (event.env) ready(event.env as Record<string, string>);
+      if (event.waiting) {
+        say(
+          `remora: waiting for a person: ${String(event.title)}\nremora: they can run: remora approve ${String(event.waiting)}`,
+        );
+      }
+    },
+  );
   const extra = await Promise.race([env, relay.result.then(() => ({}))]);
   const inherited = { ...process.env };
   delete inherited.REMORA_AGENT_TOKEN;
@@ -800,7 +896,9 @@ async function run(args: string[]): Promise<void> {
           : error,
       );
     });
-    child.once('exit', (code, signal) => resolve(code ?? 128 + (signal ? constants.signals[signal] : 0)));
+    child.once('exit', (code, signal) =>
+      resolve(code ?? 128 + (signal ? constants.signals[signal] : 0)),
+    );
   }).finally(() => relay.close());
 }
 
@@ -821,7 +919,13 @@ function printJob(job: JobView): void {
   const who = `${agent}${job.kind === 'handoff' ? ' needs you in' : ' wants to use'} ${job.service}`;
   out(`\n${onOut('bold', `#${job.id}  ${who}`)}  ${onOut('dim', ago(job.askedAt))}`);
   out(`  ${job.title}`);
-  if (job.detail) out(job.detail.split('\n').map((line) => onOut('dim', `  ${line}`)).join('\n'));
+  if (job.detail)
+    out(
+      job.detail
+        .split('\n')
+        .map((line) => onOut('dim', `  ${line}`))
+        .join('\n'),
+    );
 }
 
 async function approve(args: string[]): Promise<void> {
@@ -832,7 +936,10 @@ async function approve(args: string[]): Promise<void> {
     1,
   );
   if (values.list) {
-    const jobs = await ask<JobView[]>('asking');
+    const only = positionals[0] ? Number(positionals[0]) : undefined;
+    const jobs = (await look<JobView[]>('asking', { full: only !== undefined })).filter(
+      (job) => only === undefined || job.id === only,
+    );
     if (jobs.length === 0) return out('Nothing is waiting.');
     return jobs.forEach(printJob);
   }
@@ -844,10 +951,14 @@ async function approve(args: string[]): Promise<void> {
     return say(`${answer === 'no' ? 'Refused' : 'Approved'}: ${job.title}`);
   }
   if (!interactive()) {
-    throw new RemoraError('REFUSED', 'Only a person can approve. They run it in a terminal of their own.');
+    throw new RemoraError(
+      'REFUSED',
+      'Only a person can approve. They run it in a terminal of their own.',
+    );
   }
   const vault = await ask<VaultState>('vault');
-  if (!values.watch && (await ask<JobView[]>('asking')).length === 0) return out('Nothing is waiting.');
+  if (!values.watch && (await look<JobView[]>('asking')).length === 0)
+    return out('Nothing is waiting.');
   const secret = vault.passphrase ? await passphrase() : undefined;
 
   let jobs: JobView[] = [];
@@ -857,7 +968,8 @@ async function approve(args: string[]): Promise<void> {
   const next = () => {
     const job = jobs.find((one) => one.id === Number(id)) ?? jobs[0];
     if (!job) {
-      if (shown === 0 && values.watch) out(onOut('dim', 'Waiting for something to ask. Press q to stop.'));
+      if (shown === 0 && values.watch)
+        out(onOut('dim', 'Waiting for something to ask. Press q to stop.'));
       if (shown > 0 && !values.watch) finished();
       shown = values.watch ? -1 : shown;
       return;
@@ -883,7 +995,11 @@ async function approve(args: string[]): Promise<void> {
     if (key === 'q' || key === '\x03' || key === '\x04') return finished();
     const what = { y: 'yes', n: 'no', w: 'while' }[key];
     if (!what || shown <= 0 || !jobs.some((job) => job.id === shown)) return;
-    out(what === 'no' ? onOut('red', '  no') : onOut('green', what === 'yes' ? '  yes' : '  yes, for 15 minutes'));
+    out(
+      what === 'no'
+        ? onOut('red', '  no')
+        : onOut('green', what === 'yes' ? '  yes' : '  yes, for 15 minutes'),
+    );
     watching.more({ id: shown, answer: what });
   });
   try {
@@ -900,9 +1016,13 @@ async function agents(args: string[]): Promise<void> {
   const { values, positionals } = parse(args, { only: text, days: text, json: flag }, 0, 2);
   const [action = 'list', name] = positionals;
   if (action === 'list') {
-    const all = await asPerson<{ id: string; only?: string[]; expiresAt?: number; createdAt: number }[]>('agents');
+    const all =
+      await asPerson<{ id: string; only?: string[]; expiresAt?: number; createdAt: number }[]>(
+        'agents',
+      );
     if (values.json) return json(all);
-    if (all.length === 0) return out('No agents yet. Add one: remora agents add claude --only github');
+    if (all.length === 0)
+      return out('No agents yet. Add one: remora agents add claude --only github');
     return out(
       table([
         ['NAME', 'MAY USE', 'UNTIL'],
@@ -917,7 +1037,11 @@ async function agents(args: string[]): Promise<void> {
   if (action === 'require') {
     if (name !== 'on' && name !== 'off') throw usage('Say: remora agents require on');
     await asPerson('settings', { requireAgent: name === 'on' });
-    return say(name === 'on' ? 'From now on, only agents with a token get in.' : 'Anyone on this computer may ask again.');
+    return say(
+      name === 'on'
+        ? 'From now on, only agents with a token get in.'
+        : 'Anyone on this computer may ask again.',
+    );
   }
   if (!name) throw usage(`Say: remora agents ${action} <name>`);
   if (action === 'remove') {
@@ -948,7 +1072,9 @@ async function settings(args: string[]): Promise<void> {
     ? ask<{ lockAfterMs: number; requireAgent: boolean }>('settings')
     : asPerson<{ lockAfterMs: number; requireAgent: boolean }>('settings', next));
   if (values.json) return json(now);
-  out(`Locks: ${now.lockAfterMs ? `after ${now.lockAfterMs / 3_600_000} hours without use` : 'never by itself'}`);
+  out(
+    `Locks: ${now.lockAfterMs ? `after ${now.lockAfterMs / 3_600_000} hours without use` : 'never by itself'}`,
+  );
   out(`Agents need a token: ${now.requireAgent ? 'yes' : 'no'}`);
 }
 
@@ -964,7 +1090,8 @@ async function skill(args: string[]): Promise<void> {
         .map((name) => join(homedir(), name))
         .filter((path) => existsSync(path))
         .map((path) => join(path, 'skills'));
-  if (places.length === 0) throw usage('No agent was found in your home folder. Give a folder with --dir.');
+  if (places.length === 0)
+    throw usage('No agent was found in your home folder. Give a folder with --dir.');
   for (const place of places) {
     const folder = join(place, 'remora');
     mkdirSync(folder, { recursive: true });
@@ -1022,7 +1149,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
     if (!values.remove) {
       next = await question('New passphrase: ', true);
       if (next.length < 8) throw usage('A passphrase needs at least 8 characters.');
-      if ((await question('Once more:      ', true)) !== next) throw usage("Those weren't the same.");
+      if ((await question('Once more:      ', true)) !== next)
+        throw usage("Those weren't the same.");
     }
     await ask('passphrase', { passphrase: now, next });
     say('Changed.');
@@ -1032,13 +1160,17 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
     const { positionals } = parse(args, {}, 1);
     await asPerson('logout', { id: positionals[0] });
     say(`${positionals[0]} is gone from this computer.`);
-    say('The service may still accept that login. To end it there too, sign out or revoke the key on its own site.');
+    say(
+      'The service may still accept that login. To end it there too, sign out or revoke the key on its own site.',
+    );
   },
   status,
   list,
   check: async (args) => {
     const { positionals } = parse(args, {}, 1);
-    const { id, state } = await ask<{ id: string; state: string }>('check', { id: positionals[0] });
+    const { id, state } = await look<{ id: string; state: string }>('check', {
+      id: positionals[0],
+    });
     out(`${id}: ${STATE[state]}`);
     if (state === 'needs_login') process.exitCode = EXIT.NEEDS_LOGIN;
   },

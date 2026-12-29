@@ -102,7 +102,10 @@ test('the catalog is sound', () => {
     if (entry.api) {
       const { base, hosts, check } = entry.api;
       assert.equal(new URL(base).protocol, 'https:');
-      assert.ok(hosts.some((one) => one.host === new URL(base).host), id);
+      assert.ok(
+        hosts.some((one) => one.host === new URL(base).host),
+        id,
+      );
       if (check) assert.equal(new URL(base + check).host, new URL(base).host);
       assert.ok(entry.keyPage || entry.oauth || id === 'intercom' || id === 'hubspot', id);
     }

@@ -8,11 +8,17 @@ const KEY = 'sk-local-0123456789';
 
 const api = () =>
   site((request, response) => {
-    if (request.headers.authorization !== `Bearer ${KEY}`) return reply(response, 401, { error: 'no' });
+    if (request.headers.authorization !== `Bearer ${KEY}`)
+      return reply(response, 401, { error: 'no' });
     if (request.url === '/moved') return void response.writeHead(302, { location: '/me' }).end();
-    if (request.url === '/away') return void response.writeHead(302, { location: 'https://evil.test/' }).end();
+    if (request.url === '/away')
+      return void response.writeHead(302, { location: 'https://evil.test/' }).end();
     if (request.url === '/missing') return reply(response, 404, { error: 'missing' });
-    reply(response, 200, { url: request.url, echo: request.headers.authorization, got: request.body });
+    reply(response, 200, {
+      url: request.url,
+      echo: request.headers.authorization,
+      got: request.body,
+    });
   });
 
 test('from signing in to the record', async () => {
@@ -45,13 +51,27 @@ test('from signing in to the record', async () => {
 
   // A change waits, and only a person can say yes.
   const before = server.seen.length;
-  const post = await r.run(['call', 'acme', 'POST', '/items?secret=1', '-d', '{"a":1}', '--wait', '0']);
+  const post = await r.run([
+    'call',
+    'acme',
+    'POST',
+    '/items?secret=1',
+    '-d',
+    '{"a":1}',
+    '--wait',
+    '0',
+  ]);
   assert.equal(post.code, 6);
   assert.match(post.err, /remora wait 1/);
   assert.equal(server.seen.length, before, 'nothing was sent yet');
-  assert.match((await r.run(['approve', '--list'])).out, /POST 127\.0\.0\.1:\d+\/items\?secret=1[\s\S]*\{"a":1\}/);
+  assert.match(
+    (await r.run(['approve', '--list'])).out,
+    /POST 127\.0\.0\.1:\d+\/items\?secret=1[\s\S]*\{"a":1\}/,
+  );
   assert.equal((await r.run(['approve', '1', '--yes'])).code, 5);
-  const guess = await r.run(['approve', '1', '--yes', '--passphrase-stdin'], { input: 'a guess\n' });
+  const guess = await r.run(['approve', '1', '--yes', '--passphrase-stdin'], {
+    input: 'a guess\n',
+  });
   assert.equal(guess.code, 5);
   assert.equal(server.seen.length, before);
   assert.equal((await r.person(['approve', '1', '--yes'])).code, 0);
@@ -75,18 +95,32 @@ test('from signing in to the record', async () => {
   assert.equal((await r.run(['call', 'acme', 'POST', '/items/danger'])).code, 5);
 
   // Nobody can point a saved key somewhere else.
-  const moved = await r.run(['login', 'acme', '--api', 'http://127.0.0.1:1', '--token-stdin'], { input: 'x\n' });
+  const moved = await r.run(['login', 'acme', '--api', 'http://127.0.0.1:1', '--token-stdin'], {
+    input: 'x\n',
+  });
   assert.match(moved.err, /goes somewhere else/);
   assert.equal(
-    (await r.run(['login', 'b', '--api', 'http://api.acme.test', '--token-stdin'], { input: 'x\n' })).code,
+    (
+      await r.run(['login', 'b', '--api', 'http://api.acme.test', '--token-stdin'], {
+        input: 'x\n',
+      })
+    ).code,
     2,
     'a key never travels in the clear',
   );
   const again = await r.run(['login', 'acme', '--token-stdin'], { input: `${KEY}\n` });
   assert.equal(again.code, 0);
-  assert.equal((await r.run(['call', 'acme', 'POST', '/items'])).code, 0, 'the rules survive a new login');
   assert.equal(
-    (await r.run(['login', 'c', '--api', server.url, '--write', 'allow', '--token-stdin'], { input: `${KEY}\n` })).code,
+    (await r.run(['call', 'acme', 'POST', '/items'])).code,
+    0,
+    'the rules survive a new login',
+  );
+  assert.equal(
+    (
+      await r.run(['login', 'c', '--api', server.url, '--write', 'allow', '--token-stdin'], {
+        input: `${KEY}\n`,
+      })
+    ).code,
     5,
   );
 
@@ -107,13 +141,15 @@ test('from signing in to the record', async () => {
   const folder = join(r.dir, 'r');
   if (process.platform !== 'win32') {
     assert.equal(statSync(folder).mode & 0o777, 0o700);
-    for (const name of readdirSync(folder)) assert.equal(statSync(join(folder, name)).mode & 0o077, 0, name);
+    for (const name of readdirSync(folder))
+      assert.equal(statSync(join(folder, name)).mode & 0o077, 0, name);
   }
   const files = readdirSync(folder)
     .filter((name) => statSync(join(folder, name)).isFile())
     .map((name) => readFileSync(join(folder, name), 'latin1'))
     .join('');
-  for (const secret of [KEY, PASS, 'a guess', 'secret=1']) assert.ok(!files.includes(secret), secret);
+  for (const secret of [KEY, PASS, 'a guess', 'secret=1'])
+    assert.ok(!files.includes(secret), secret);
 });
 
 test('agents get what they were given', async () => {
@@ -133,9 +169,15 @@ test('agents get what they were given', async () => {
   const run = await r.run(['run', '--only', 'two', '--', 'true'], { env });
   assert.equal(run.code, 5);
   // Not even with the passphrase: a token is an agent.
-  const sly = await r.run(['rules', 'one', '--write', 'allow', '--passphrase-stdin'], { env, input: `${PASS}\n` });
+  const sly = await r.run(['rules', 'one', '--write', 'allow', '--passphrase-stdin'], {
+    env,
+    input: `${PASS}\n`,
+  });
   assert.equal(sly.code, 5);
-  assert.equal((await r.run(['call', 'one', '/me'], { env: { REMORA_AGENT_TOKEN: 'rma_nope' } })).code, 5);
+  assert.equal(
+    (await r.run(['call', 'one', '/me'], { env: { REMORA_AGENT_TOKEN: 'rma_nope' } })).code,
+    5,
+  );
 
   // One agent can't collect what another one asked for.
   await r.run(['call', 'one', 'POST', '/x', '--wait', '0'], { env });
@@ -152,6 +194,10 @@ test('agents get what they were given', async () => {
   await r.person(['agents', 'require', 'on']);
   assert.equal((await r.run(['call', 'one', '/me'])).code, 5);
   assert.equal((await r.run(['call', 'one', '/me'], { env })).code, 0);
+  for (const look of [['status'], ['log'], ['approve', '--list']]) {
+    assert.equal((await r.run(look)).code, 5, look[0]);
+    assert.equal((await r.person(look)).code, 0, look[0]);
+  }
   await r.person(['agents', 'remove', 'ci']);
   assert.equal((await r.run(['call', 'one', '/me'], { env })).code, 5);
 });
@@ -168,7 +214,9 @@ test('many at once, and a daemon that starts only once', async () => {
   const [r, server] = await Promise.all([home('file'), api()]);
   await r.run(['login', 'acme', '--api', server.url, '--token-stdin'], { input: `${KEY}\n` });
   await r.run(['stop']);
-  const all = await Promise.all(Array.from({ length: 8 }, (_, i) => r.run(['call', 'acme', `/${i}`])));
+  const all = await Promise.all(
+    Array.from({ length: 8 }, (_, i) => r.run(['call', 'acme', `/${i}`])),
+  );
   all.forEach((one, i) => assert.equal(JSON.parse(one.out).url, `/${i}`));
 });
 

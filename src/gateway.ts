@@ -65,27 +65,34 @@ const OWN: (Tool & { run: (args: Record<string, unknown>) => Promise<Result> })[
       const headers = Object.entries((args.headers as Record<string, string>) ?? {});
       const typed = headers.some(([name]) => name.toLowerCase() === 'content-type');
       if (text && !typed) headers.push(['content-type', 'application/json']);
-      const reply = await ask<{ status: number; body: string; headers: [string, string][] }>('call', {
-        id: args.service,
-        target: args.path,
-        method: args.method ?? (text ? 'POST' : 'GET'),
-        headers,
-        body: Buffer.from(text).toString('base64'),
-        wait: WAIT,
-      });
+      const reply = await ask<{ status: number; body: string; headers: [string, string][] }>(
+        'call',
+        {
+          id: args.service,
+          target: args.path,
+          method: args.method ?? (text ? 'POST' : 'GET'),
+          headers,
+          body: Buffer.from(text).toString('base64'),
+          wait: WAIT,
+        },
+      );
       return apiResult(reply);
     },
   },
   {
     name: 'remora_tools',
     description: 'Lists the tools of an MCP connection. Give a tool to see what it takes.',
-    inputSchema: schema({ service, tool: string('Only this one, with its input schema') }, ['service']),
+    inputSchema: schema({ service, tool: string('Only this one, with its input schema') }, [
+      'service',
+    ]),
     annotations: { readOnlyHint: true },
     run: async (args) => {
       const tools = await ask<(Tool & { decision: string })[]>('tools', { id: args.service });
       if (args.tool) {
         const one = tools.find((tool) => tool.name === args.tool);
-        return one ? words(JSON.stringify(one, null, 1)) : words(`No tool ${String(args.tool)}`, true);
+        return one
+          ? words(JSON.stringify(one, null, 1))
+          : words(`No tool ${String(args.tool)}`, true);
       }
       return words(
         tools.map((t) => `${t.name} (${t.decision}): ${t.description.split('\n')[0]}`).join('\n'),
@@ -96,11 +103,20 @@ const OWN: (Tool & { run: (args: Record<string, unknown>) => Promise<Result> })[
     name: 'remora_use',
     description: 'Uses a tool of an MCP connection.',
     inputSchema: schema(
-      { service, tool: string('The name of the tool'), input: { type: 'object', description: 'What it takes' } },
+      {
+        service,
+        tool: string('The name of the tool'),
+        input: { type: 'object', description: 'What it takes' },
+      },
       ['service', 'tool'],
     ),
     run: async (args) =>
-      (await ask('use', { id: args.service, tool: args.tool, input: args.input, wait: WAIT })) as Result,
+      (await ask('use', {
+        id: args.service,
+        tool: args.tool,
+        input: args.input,
+        wait: WAIT,
+      })) as Result,
   },
   {
     name: 'remora_web',
@@ -180,10 +196,17 @@ export async function serve(names: string[]): Promise<void> {
     owners.clear();
     const found: Tool[] = [];
     for (const id of names) {
-      for (const { name, description, inputSchema, annotations } of await ask<Tool[]>('tools', { id })) {
+      for (const { name, description, inputSchema, annotations } of await ask<Tool[]>('tools', {
+        id,
+      })) {
         const shown = names.length > 1 ? `${id.replace(/[^a-zA-Z0-9_-]/g, '_')}_${name}` : name;
         owners.set(shown, { id, tool: name });
-        found.push({ name: shown, description, inputSchema, ...(annotations ? { annotations } : {}) });
+        found.push({
+          name: shown,
+          description,
+          inputSchema,
+          ...(annotations ? { annotations } : {}),
+        });
       }
     }
     // Something may have to wait for a person, and then there has to be a way back.
@@ -197,7 +220,12 @@ export async function serve(names: string[]): Promise<void> {
     if (owners.size === 0) await list();
     const owner = owners.get(name);
     if (!owner) return words(`Unknown tool: ${name}`, true);
-    return (await ask('use', { id: owner.id, tool: owner.tool, input: args, wait: WAIT })) as Result;
+    return (await ask('use', {
+      id: owner.id,
+      tool: owner.tool,
+      input: args,
+      wait: WAIT,
+    })) as Result;
   };
 
   const handle = serveStdio(() => {

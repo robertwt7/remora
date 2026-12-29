@@ -118,7 +118,10 @@ class Provider implements OAuthClientProvider {
 }
 
 const needsLogin = (service: Service) =>
-  new RemoraError('NEEDS_LOGIN', `The login for ${service.id} has expired. Run: remora login ${service.id}`);
+  new RemoraError(
+    'NEEDS_LOGIN',
+    `The login for ${service.id} has expired. Run: remora login ${service.id}`,
+  );
 
 interface Connection {
   client: Client;
@@ -163,7 +166,10 @@ export class McpServers {
   }
 
   async #connect(service: Service): Promise<Connection> {
-    const client = new Client({ name: 'remora', version: VERSION }, { capabilities: {}, versionNegotiation: { mode: 'auto' } });
+    const client = new Client(
+      { name: 'remora', version: VERSION },
+      { capabilities: {}, versionNegotiation: { mode: 'auto' } },
+    );
     await client.connect(this.#transport(service), { timeout: 60_000 });
     const connection: Connection = { client };
     client.onclose = () => void this.#open.delete(service.id);
@@ -215,7 +221,10 @@ export class McpServers {
     return this.#use(
       service,
       ({ client }) =>
-        client.callTool({ name, arguments: args }, { timeout: 5 * 60_000 }) as Promise<CallToolResult>,
+        client.callTool(
+          { name, arguments: args },
+          { timeout: 5 * 60_000 },
+        ) as Promise<CallToolResult>,
     );
   }
 
@@ -251,12 +260,20 @@ export async function signInToMcp(
       const code = answer.get('code');
       if (!code) throw new RemoraError('NEEDS_LOGIN', 'The sign-in page sent no code.');
       const iss = answer.get('iss');
-      result = await auth(provider, { ...options, authorizationCode: code, ...(iss ? { iss } : {}) });
+      result = await auth(provider, {
+        ...options,
+        authorizationCode: code,
+        ...(iss ? { iss } : {}),
+      });
     }
-    if (result !== 'AUTHORIZED') throw new RemoraError('NEEDS_LOGIN', 'The sign-in did not finish.');
+    if (result !== 'AUTHORIZED')
+      throw new RemoraError('NEEDS_LOGIN', 'The sign-in did not finish.');
   } catch (error) {
     if (error instanceof RemoraError) throw error;
-    throw new RemoraError('NEEDS_LOGIN', `Couldn't sign in: ${(error as Error).message.slice(0, 400)}`);
+    throw new RemoraError(
+      'NEEDS_LOGIN',
+      `Couldn't sign in: ${(error as Error).message.slice(0, 400)}`,
+    );
   } finally {
     callback.close();
   }

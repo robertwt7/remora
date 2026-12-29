@@ -47,7 +47,10 @@ const list = (value: unknown): string[] =>
 
 function checkId(id: string): string {
   if (!ID.test(id)) {
-    throw new RemoraError('USAGE', `"${oneLine(id, 40)}" can't be a name. Use a-z, 0-9, "-" and ".".`);
+    throw new RemoraError(
+      'USAGE',
+      `"${oneLine(id, 40)}" can't be a name. Use a-z, 0-9, "-" and ".".`,
+    );
   }
   return id;
 }
@@ -194,7 +197,9 @@ export class Daemon {
             send(socket, {
               error: {
                 problem: known ? error.problem : 'ERROR',
-                message: known ? error.message : `Something went wrong in Remora. See: remora doctor`,
+                message: known
+                  ? error.message
+                  : `Something went wrong in Remora. See: remora doctor`,
               },
             });
           },
@@ -218,7 +223,10 @@ export class Daemon {
     if (this.#vault.exists && !this.#vault.hasPassphrase && !this.#vault.unlocked) {
       await this.#vault.unlock();
     }
-    const label = maybe(message.label)?.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
+    const label = maybe(message.label)
+      ?.toLowerCase()
+      .replace(/[^a-z0-9-]/g, '')
+      .slice(0, 32);
     const context: Context = { ...base, agent: label || 'you' };
     if (message.token) {
       if (!this.#vault.unlocked) this.#vault.services(); // Says that it's locked.
@@ -228,6 +236,13 @@ export class Daemon {
       }
       context.known = known;
       context.agent = known.id;
+    } else if (
+      maybe(args?.passphrase) &&
+      this.#vault.unlocked &&
+      this.#vault.settings().requireAgent
+    ) {
+      // Without a token, only the person may look around.
+      await this.#asPerson(args, context);
     }
     return handler(args ?? {}, context);
   }
@@ -267,7 +282,10 @@ export class Daemon {
     }
     const service = this.#vault.service(name);
     if (!service) {
-      throw new RemoraError('NEEDS_LOGIN', `There is no ${name}. A person can run: remora login ${name}`);
+      throw new RemoraError(
+        'NEEDS_LOGIN',
+        `There is no ${name}. A person can run: remora login ${name}`,
+      );
     }
     if (kind && service.kind !== kind) {
       const how = {
@@ -281,10 +299,10 @@ export class Daemon {
   }
 
   #checkAgent(context: Context): void {
-    if (!context.known && this.#vault.settings().requireAgent) {
+    if (!context.known && !context.trusted && this.#vault.settings().requireAgent) {
       throw new RemoraError(
         'REFUSED',
-        'Agents need a token here. A person can make one: remora agents add <name>',
+        'Agents need a token here, in REMORA_AGENT_TOKEN. A person can make one: remora agents add <name>',
       );
     }
   }
@@ -340,7 +358,10 @@ export class Daemon {
   }
 
   #needsLogin = (id: string) =>
-    new RemoraError('NEEDS_LOGIN', `The login for ${id} has expired. A person has to run: remora login ${id}`);
+    new RemoraError(
+      'NEEDS_LOGIN',
+      `The login for ${id} has expired. A person has to run: remora login ${id}`,
+    );
 
   // ---- What it can do ----
 
@@ -389,7 +410,9 @@ export class Daemon {
       }
       this.#checkAgent(context);
       const only = context.known?.only;
-      const asking = this.#desk.asking().filter((job) => !context.known || job.agent === context.agent);
+      const asking = this.#desk
+        .asking()
+        .filter((job) => !context.known || job.agent === context.agent);
       return {
         exists: true,
         locked: false,
@@ -417,7 +440,8 @@ export class Daemon {
     logout: async (args, context) => {
       await this.#asPerson(args, context);
       const id = checkId(text(args.id, 'the name of a connection'));
-      if (!this.#vault.serviceIds().includes(id)) throw new RemoraError('ERROR', `There is no ${id}.`);
+      if (!this.#vault.serviceIds().includes(id))
+        throw new RemoraError('ERROR', `There is no ${id}.`);
       await this.#browsers.run(id, () => this.#browsers.forget(id));
       await this.#mcp.close(id);
       this.#vault.removeService(id);
@@ -447,13 +471,16 @@ export class Daemon {
       const { web } = service;
       if (web) {
         if (typeof args.headless === 'boolean') web.headless = args.headless;
-        for (const host of list(args.addHosts)) web.hosts = [...new Set([...web.hosts, checkHost(host)])];
-        for (const host of list(args.addLoads)) web.loads = [...new Set([...web.loads, checkHost(host)])];
+        for (const host of list(args.addHosts))
+          web.hosts = [...new Set([...web.hosts, checkHost(host)])];
+        for (const host of list(args.addLoads))
+          web.loads = [...new Set([...web.loads, checkHost(host)])];
         for (const host of list(args.removeHosts)) {
           web.hosts = web.hosts.filter((one) => one !== host);
           web.loads = web.loads.filter((one) => one !== host);
         }
-        if (web.hosts.length === 0) throw new RemoraError('USAGE', 'A site needs at least one host.');
+        if (web.hosts.length === 0)
+          throw new RemoraError('USAGE', 'A site needs at least one host.');
         if (typeof args.headless === 'boolean') await this.#browsers.close(service.id);
       }
       this.#vault.saveService(service);
@@ -493,7 +520,10 @@ export class Daemon {
         (one) => one.name === name,
       );
       if (!tool) {
-        throw new RemoraError('USAGE', `${service.id} has no tool "${oneLine(name, 60)}". See: remora tools ${service.id}`);
+        throw new RemoraError(
+          'USAGE',
+          `${service.id} has no tool "${oneLine(name, 60)}". See: remora tools ${service.id}`,
+        );
       }
       const reads = tool.annotations?.readOnlyHint === true;
       return this.#gated(
@@ -529,7 +559,12 @@ export class Daemon {
             agent: job.agent,
             service: job.service,
             action: job.action,
-            result: what === 'no' ? 'you said no' : what === 'while' ? 'you said yes, 15 minutes' : 'you said yes',
+            result:
+              what === 'no'
+                ? 'you said no'
+                : what === 'while'
+                  ? 'you said yes, 15 minutes'
+                  : 'you said yes',
           });
           context.event({ answered: job.id });
         } catch (error) {
@@ -538,11 +573,12 @@ export class Daemon {
       };
       if (args.id !== undefined) {
         const job = this.#desk.asking().find((one) => one.id === Number(args.id));
-        if (!job) throw new RemoraError('ERROR', `Nothing with the number ${Number(args.id)} is waiting.`);
+        if (!job)
+          throw new RemoraError('ERROR', `Nothing with the number ${Number(args.id)} is waiting.`);
         answer(args);
         return job;
       }
-      const show = () => context.event({ asking: this.#desk.asking().map(cleanJob) });
+      const show = () => context.event({ asking: this.#desk.asking().map((job) => cleanJob(job)) });
       this.#watchers += 1;
       this.#desk.on('changed', show);
       context.onMore(answer);
@@ -556,12 +592,24 @@ export class Daemon {
       return null;
     },
 
-    asking: async () => this.#desk.asking().map(cleanJob),
+    asking: async (args, context) => {
+      if (this.#vault.unlocked) this.#checkAgent(context);
+      const all = this.#desk
+        .asking()
+        .filter((job) => !context.known || job.agent === context.agent);
+      return args.full === true
+        ? all.map((job) => cleanJob(job, Infinity))
+        : all.map((job) => cleanJob(job));
+    },
 
     /** Ends a handover. It only gives the browser back, so it needs no passphrase. */
     done: async ({ id }) => {
       const job = this.#desk.asking().find((one) => one.kind === 'handoff' && one.service === id);
-      if (!job) throw new RemoraError('ERROR', `Nobody is waiting for you with ${oneLine(String(id), 60)}.`);
+      if (!job)
+        throw new RemoraError(
+          'ERROR',
+          `Nobody is waiting for you with ${oneLine(String(id), 60)}.`,
+        );
       this.#desk.answer(job.id, 'yes');
     },
 
@@ -596,13 +644,15 @@ export class Daemon {
       await this.#asPerson(args, context);
       const next: Settings = { ...now };
       if (typeof args.requireAgent === 'boolean') next.requireAgent = args.requireAgent;
-      if (typeof args.lockAfterMs === 'number' && args.lockAfterMs >= 0) next.lockAfterMs = args.lockAfterMs;
+      if (typeof args.lockAfterMs === 'number' && args.lockAfterMs >= 0)
+        next.lockAfterMs = args.lockAfterMs;
       this.#vault.saveSettings(next);
       return next;
     },
 
     log: async ({ limit, service }, context) => {
       if (context.known) throw new RemoraError('REFUSED', 'The record is for people.');
+      this.#checkAgent(context);
       return this.#vault.events(Math.min(Math.max(Number(limit) || 50, 1), 5000), maybe(service));
     },
 
@@ -660,7 +710,13 @@ export class Daemon {
     try {
       return await this.#desk.gate(
         decision,
-        { agent: context.agent, service: service.id, kind: 'approval', title: oneLine(title, 300), action, detail },
+        {
+          agent: context.agent,
+          service: service.id,
+          kind: 'approval',
+          ...asked(title, detail),
+          action,
+        },
         waitMs(wait),
         async () => {
           try {
@@ -683,11 +739,13 @@ export class Daemon {
 
   async #login(args: Args, context: Context): Promise<unknown> {
     if (context.known) throw new RemoraError('REFUSED', 'Only a person can add a connection.');
+    this.#checkAgent(context);
     const wanted = args.service as Service;
     const id = checkId(text(wanted?.id, 'the name of a connection'));
     const { kind } = wanted;
     const config = wanted[kind];
-    if (!['api', 'mcp', 'web'].includes(kind) || !config) throw new RemoraError('USAGE', 'Unknown kind.');
+    if (!['api', 'mcp', 'web'].includes(kind) || !config)
+      throw new RemoraError('USAGE', 'Unknown kind.');
     if (wanted.api) {
       checkUrl(wanted.api.base);
       if (!wanted.api.hosts.some((one) => one.host === new URL(wanted.api!.base).host)) {
@@ -711,7 +769,9 @@ export class Daemon {
         );
       }
     }
-    if (args.permissions) await this.#asPerson(args, context);
+    // Where an agent may go is a rule as well.
+    const wider = old?.web && wanted.web!.hosts.some((host) => !old.web!.hosts.includes(host));
+    if (args.permissions || wider) await this.#asPerson(args, context);
     const permissions: Permissions =
       old?.permissions ??
       ({ ...DEFAULT_PERMISSIONS, rules: [], ...(args.permissions as object) } as Permissions);
@@ -724,11 +784,13 @@ export class Daemon {
       label: oneLine(wanted.label || id, 60),
       permissions,
       secret: {},
-      createdAt: old?.createdAt ?? Date.now(),
+      // Also tells an old login's late renewal apart from this one.
+      createdAt: Date.now(),
       state: 'ok',
       [kind]: config,
     };
-    const show = (url: string, code?: string) => context.event({ open: url, ...(code ? { code } : {}) });
+    const show = (url: string, code?: string) =>
+      context.event({ open: url, ...(code ? { code } : {}) });
     const token = maybe(args.token);
     const user = maybe(args.user);
 
@@ -777,12 +839,20 @@ export class Daemon {
       );
     }
     if (service.state === 'needs_login' && kind === 'mcp') {
-      throw new RemoraError('NEEDS_LOGIN', `${service.label} didn't accept this login, so it wasn't saved.`);
+      throw new RemoraError(
+        'NEEDS_LOGIN',
+        `${service.label} didn't accept this login, so it wasn't saved.`,
+      );
     }
     service.checkedAt = Date.now();
     await this.#mcp.close(id);
     this.#vault.saveService(service);
-    this.#vault.record({ agent: context.agent, service: id, action: 'login', result: service.state });
+    this.#vault.record({
+      agent: context.agent,
+      service: id,
+      action: 'login',
+      result: service.state,
+    });
     return this.#view(service);
   }
 
@@ -805,7 +875,8 @@ export class Daemon {
         return health === 'ok' ? 'ok' : 'unsure';
       } catch (error) {
         if (error instanceof RemoraError && error.problem === 'NEEDS_LOGIN') return 'needs_login';
-        if (error instanceof RemoraError && ['BLOCKED', 'REFUSED'].includes(error.problem)) return 'unsure';
+        if (error instanceof RemoraError && ['BLOCKED', 'REFUSED'].includes(error.problem))
+          return 'unsure';
         throw error;
       }
     }
@@ -816,7 +887,10 @@ export class Daemon {
     try {
       credential = this.#vault.service(service.id)
         ? await this.#credential(service)
-        : { token: service.secret.oauth?.access ?? service.secret.token ?? '', ...(service.secret.user ? { user: service.secret.user } : {}) };
+        : {
+            token: service.secret.oauth?.access ?? service.secret.token ?? '',
+            ...(service.secret.user ? { user: service.secret.user } : {}),
+          };
     } catch (error) {
       if (error instanceof RemoraError && error.problem === 'NEEDS_LOGIN') return 'needs_login';
       throw error;
@@ -843,7 +917,10 @@ export class Daemon {
     const url = apiUrl(service, text(args.target, 'a path'), pairs(args.query));
     const body = maybe(args.body) ? Buffer.from(args.body as string, 'base64') : undefined;
     if (body && ['GET', 'HEAD'].includes(method)) {
-      throw new RemoraError('USAGE', `A ${method} has no contents. Add -X POST, or another method.`);
+      throw new RemoraError(
+        'USAGE',
+        `A ${method} has no contents. Add -X POST, or another method.`,
+      );
     }
     let headers: Headers;
     try {
@@ -908,7 +985,11 @@ export class Daemon {
       html: () => browsers.html(service, text(args.ref, 'a reference')),
       scroll: () => browsers.scroll(service, maybe(args.target) ?? 'down'),
       'wait-for': () =>
-        browsers.waitFor(service, text(args.target, 'some text'), Math.min(Number(args.seconds) || 10, 60)),
+        browsers.waitFor(
+          service,
+          text(args.target, 'some text'),
+          Math.min(Number(args.seconds) || 10, 60),
+        ),
       back: () => browsers.back(service),
       tabs: () => browsers.tabs(service, args.tab === undefined ? undefined : Number(args.tab)),
       close: async () => {
@@ -924,23 +1005,35 @@ export class Daemon {
     }
     const value = typeof args.value === 'string' ? args.value : '';
     if (acting && action !== 'press') text(args.ref, 'a reference, such as e12');
-    const target = acting && ref ? browsers.describe(service, ref) : '';
-    const title = acting
-      ? `${action} ${target}${value && action !== 'click' ? ` with "${oneLine(value, 80)}"` : ''}`
+    const busy = this.#desk
+      .asking()
+      .find((job) => job.kind === 'handoff' && job.service === service.id);
+    if (busy) {
+      throw new RemoraError(
+        'WAITING',
+        `A person is using the window of ${service.id}.\nThen run: remora wait ${busy.id}`,
+      );
+    }
+    const decision = decide(service.permissions, [action], !acting);
+    const target = acting && decision !== 'never' ? browsers.target(service, ref) : undefined;
+    const title = target
+      ? `${action} ${target.what}${value && action !== 'click' ? ` with "${oneLine(value, 80)}"` : ''}`
       : action;
     const path = acting ? new URL(browsers.address(service) || service.web!.start).pathname : '';
     return this.#gated(
       context,
       service,
-      decide(service.permissions, [action], !acting),
+      decision,
       title,
       acting ? `On ${browsers.address(service)}${value ? `\n${value}` : ''}` : '',
       Number(args.wait),
-      acting ? `${action} on ${path}` : `${action}${maybe(args.target) ? ` ${oneLine(String(args.target), 120)}` : ''}`,
+      acting
+        ? `${action} on ${path}`
+        : `${action}${maybe(args.target) ? ` ${oneLine(String(args.target), 120)}` : ''}`,
       async () => {
         try {
           const result = await browsers.run(service.id, () =>
-            acting ? browsers.act(service, action, ref, value) : reading[action]!(),
+            target ? browsers.act(service, action, target, value) : reading[action]!(),
           );
           return { result, outcome: 'ok' };
         } catch (error) {
@@ -970,7 +1063,14 @@ export class Daemon {
       },
       () => this.#browsers.run(service.id, () => this.#browsers.takeBack(service)),
     );
-    this.#vault.record({ agent: context.agent, service: service.id, action: 'handoff', result: 'asked' });
+    // On a no, or when nobody came.
+    job.settled.catch(() => this.#browsers.letGo(service.id));
+    this.#vault.record({
+      agent: context.agent,
+      service: service.id,
+      action: 'handoff',
+      result: 'asked',
+    });
     return this.#desk.wait(job, waitMs(Number(args.wait)));
   }
 
@@ -983,11 +1083,16 @@ export class Daemon {
     const may = context.known?.only;
     const services = this.#vault
       .services()
-      .filter((s) => s.kind === 'api' && (!only || only.includes(s.id)) && (!may || may.includes(s.id)))
+      .filter(
+        (s) => s.kind === 'api' && (!only || only.includes(s.id)) && (!may || may.includes(s.id)),
+      )
       // When two are for the same host, the first wins: the plain name before "github-work".
       .sort((a, b) => a.id.length - b.id.length);
     if (services.length === 0) {
-      throw new RemoraError('NEEDS_LOGIN', 'There is no API connection for this. See: remora status');
+      throw new RemoraError(
+        'NEEDS_LOGIN',
+        'There is no API connection for this. See: remora status',
+      );
     }
     const relay = await startRelay(
       services,
@@ -999,9 +1104,8 @@ export class Daemon {
             agent: context.agent,
             service: service.id,
             kind: 'approval' as const,
-            title: oneLine(title, 300),
+            ...asked(title, detail),
             action,
-            detail,
           };
           if (decision !== 'ask' || this.#desk.granted(context.agent, service.id)) {
             return this.#desk.gate(decision, request, 0, async () => {});
@@ -1027,7 +1131,10 @@ export class Daemon {
     const bundle = join(dir, `${relay.port}-all.pem`);
     writeFileSync(cert, relay.cert, { mode: 0o600 });
     writeFileSync(bundle, `${[relay.cert, ...trusted()].join('\n')}\n`, { mode: 0o600 });
-    context.event({ env: relayEnv(relay, services, bundle, cert), services: services.map((s) => s.id) });
+    context.event({
+      env: relayEnv(relay, services, bundle, cert),
+      services: services.map((s) => s.id),
+    });
     await new Promise<void>((done) => {
       if (context.gone.aborted) done();
       else context.gone.addEventListener('abort', () => done(), { once: true });
@@ -1052,13 +1159,22 @@ function trusted(): string[] {
   return [...roots];
 }
 
+/** A long title is cut, and then goes in full with the details. */
+const asked = (title: string, detail: string) => ({
+  title: oneLine(title, 300),
+  detail: title.length > 300 ? `${title}\n${detail}` : detail,
+});
+
 const waitMs = (seconds: number) =>
   Math.min(Math.max(Number.isFinite(seconds) ? seconds : 100, 0), 1800) * 1000;
 
-const cleanJob = (job: JobView) => ({
+/** Nothing that was left out may go unsaid: a person decides on what they see here. */
+const cleanJob = (job: JobView, limit = 4000) => ({
   ...job,
-  title: oneLine(job.title, 300),
-  detail: plain(job.detail, 4000),
+  title: oneLine(job.title, 400),
+  detail:
+    plain(job.detail, limit) +
+    (job.detail.length > limit ? `\nTo see it all: remora approve ${job.id} --list` : ''),
 });
 
 const forWire = (reply: ApiReply) => ({ ...reply, body: reply.body.toString('base64') });

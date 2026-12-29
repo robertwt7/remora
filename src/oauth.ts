@@ -6,8 +6,7 @@ import type { OAuthSecret } from './types.ts';
 import { RemoraError } from './types.ts';
 import { sameText } from './crypto.ts';
 
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const page = (title: string, text: string) => `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Remora</title>
@@ -43,7 +42,11 @@ export async function waitForCallback(timeoutMs = 10 * 60_000): Promise<Callback
     };
     if (url.pathname !== '/callback') return say(404, 'Nothing here', '');
     if (!sameText(url.searchParams.get('state') ?? '', state)) {
-      return say(400, 'This is not the sign-in we started', 'Go back to the terminal and try again.');
+      return say(
+        400,
+        'This is not the sign-in we started',
+        'Go back to the terminal and try again.',
+      );
     }
     const problem = url.searchParams.get('error');
     if (problem) {
@@ -124,9 +127,7 @@ export interface Client {
 }
 
 const withSecret = (client: Client): Record<string, string> =>
-  client.secret
-    ? { client_id: client.id, client_secret: client.secret }
-    : { client_id: client.id };
+  client.secret ? { client_id: client.id, client_secret: client.secret } : { client_id: client.id };
 
 /** The usual sign-in: a page in the browser, and an answer that comes back to this computer. */
 export async function signInWithBrowser(
@@ -192,7 +193,8 @@ export async function signInWithCode(
     user_code?: string;
     verification_uri?: string;
   };
-  if (!started.device_code || !started.user_code || !started.verification_uri) throw refused(started);
+  if (!started.device_code || !started.user_code || !started.verification_uri)
+    throw refused(started);
   show(started.verification_uri, started.user_code);
   const until = Date.now() + Math.min(started.expires_in ?? 900, 900) * 1000;
   let interval = Math.max(started.interval ?? 5, 1);

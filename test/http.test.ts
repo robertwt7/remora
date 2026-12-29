@@ -22,7 +22,14 @@ test('an address stays with its connection', () => {
   assert.equal(apiUrl(service, 'user').href, 'https://api.acme.com/user');
   assert.equal(apiUrl(service, 'https://up.acme.com/x').host, 'up.acme.com');
   assert.equal(apiUrl(service, '/a?b=1', [['c', '2&3']]).search, '?b=1&c=2%263');
-  for (const path of ['//evil.com/x', '\\\\evil.com', '@evil.com/', '.evil.com', ':80/', '/\\evil.com']) {
+  for (const path of [
+    '//evil.com/x',
+    '\\\\evil.com',
+    '@evil.com/',
+    '.evil.com',
+    ':80/',
+    '/\\evil.com',
+  ]) {
     let host = 'api.acme.com';
     try {
       host = apiUrl(service, path).host;
@@ -66,24 +73,49 @@ test('ways of adding a credential', () => {
   };
   assert.equal(add(bearer).headers.get('authorization'), 'Bearer $&$1{user}');
   assert.equal(add({ type: 'query', name: 'k' }).url.searchParams.get('k'), '$&$1{user}');
-  const basic = add({ type: 'basic', user: '{user}', pass: '{token}' }).headers.get('authorization')!;
+  const basic = add({ type: 'basic', user: '{user}', pass: '{token}' }).headers.get(
+    'authorization',
+  )!;
   assert.equal(Buffer.from(basic.slice(6), 'base64').toString(), 'me:$&$1{user}');
 });
 
 test('an echo of the credential is removed, and bytes survive', () => {
-  const secrets = spellings({ type: 'basic', user: '{user}', pass: '{token}' }, { token: 'sk-12345678', user: 'me' });
+  const secrets = spellings(
+    { type: 'basic', user: '{user}', pass: '{token}' },
+    { token: 'sk-12345678', user: 'me' },
+  );
   const basic = Buffer.from('me:sk-12345678').toString('base64');
-  const body = Buffer.concat([Buffer.from([0xff, 0x00, 0xc3]), Buffer.from(`a sk-12345678 b ${basic} é`)]);
+  const body = Buffer.concat([
+    Buffer.from([0xff, 0x00, 0xc3]),
+    Buffer.from(`a sk-12345678 b ${basic} é`),
+  ]);
   const clean = redact(body, secrets);
   assert.deepEqual([...clean.subarray(0, 3)], [0xff, 0x00, 0xc3]);
   assert.equal(clean.subarray(3).toString(), 'a [removed by remora] b [removed by remora] é');
 });
 
 test('private addresses', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.31.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '64:ff9b::7f00:1', 'nonsense']) {
+  for (const ip of [
+    '127.0.0.1',
+    '10.1.2.3',
+    '172.31.0.1',
+    '192.168.1.1',
+    '169.254.169.254',
+    '100.64.0.1',
+    '0.0.0.0',
+    '::1',
+    '::',
+    'fd00::1',
+    'fe80::1',
+    '::ffff:127.0.0.1',
+    '::ffff:7f00:1',
+    '64:ff9b::7f00:1',
+    'nonsense',
+  ]) {
     assert.ok(!isPublic(ip), ip);
   }
-  for (const ip of ['1.1.1.1', '172.32.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) assert.ok(isPublic(ip), ip);
+  for (const ip of ['1.1.1.1', '172.32.0.1', '2606:4700::1111', '::ffff:8.8.8.8'])
+    assert.ok(isPublic(ip), ip);
 });
 
 test('text from strangers cannot pretend or move the cursor', () => {
@@ -97,14 +129,29 @@ test('text from strangers cannot pretend or move the cursor', () => {
 const web = {
   id: 'shop',
   kind: 'web',
-  web: { start: 'https://www.shop.com/home', hosts: ['shop.com'], loads: ['cdn.net'], headless: true },
+  web: {
+    start: 'https://www.shop.com/home',
+    hosts: ['shop.com'],
+    loads: ['cdn.net'],
+    headless: true,
+  },
 } as unknown as Service;
 
 test('where an agent may go on a website', () => {
   assert.equal(webUrl(web, undefined).href, 'https://www.shop.com/home');
   assert.equal(webUrl(web, '/orders').href, 'https://www.shop.com/orders');
   assert.equal(webUrl(web, 'https://my.shop.com/').host, 'my.shop.com');
-  for (const target of ['https://cdn.net/', 'https://evilshop.com', 'https://shop.com.evil.com', 'http://shop.com', 'file:///etc/passwd', 'javascript:alert(1)', 'chrome://settings', 'data:text/html,x', 'https://127.0.0.1/']) {
+  for (const target of [
+    'https://cdn.net/',
+    'https://evilshop.com',
+    'https://shop.com.evil.com',
+    'http://shop.com',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'chrome://settings',
+    'data:text/html,x',
+    'https://127.0.0.1/',
+  ]) {
     assert.throws(() => webUrl(web, target), /only for/, target);
   }
   assert.equal(webUrl(web, '//evil.com').host, 'www.shop.com');
@@ -113,13 +160,25 @@ test('where an agent may go on a website', () => {
 
 test('telling pages apart', () => {
   const page = (path: string, title: string, status = 200, more = {}) =>
-    judge(new URL(`https://shop.com${path}`), title, status, { password: false, frames: [], text: 'x'.repeat(500), ...more });
+    judge(new URL(`https://shop.com${path}`), title, status, {
+      password: false,
+      frames: [],
+      text: 'x'.repeat(500),
+      ...more,
+    });
   assert.equal(page('/orders', 'Orders'), 'ok');
   assert.equal(page('/login?next=/', 'Shop'), 'needs_login');
-  assert.equal(page('/blog/login-tips-for-you', 'Blog'), 'needs_login', 'careful rather than clever');
+  assert.equal(
+    page('/blog/login-tips-for-you', 'Blog'),
+    'needs_login',
+    'careful rather than clever',
+  );
   assert.equal(page('/', 'Shop', 200, { password: true }), 'needs_login');
   assert.equal(page('/', 'Just a moment...', 403), 'blocked');
-  assert.equal(page('/', 'Shop', 403, { frames: ['https://challenges.cloudflare.com/x'] }), 'blocked');
+  assert.equal(
+    page('/', 'Shop', 403, { frames: ['https://challenges.cloudflare.com/x'] }),
+    'blocked',
+  );
   assert.equal(page('/', 'Shop', 200, { frames: ['https://challenges.cloudflare.com/x'] }), 'ok');
   assert.equal(page('/', 'Shop', 200, { text: 'Welcome\nSign in\nPrices' }), 'unsure');
   assert.equal(page('/authors', 'Authors'), 'ok');

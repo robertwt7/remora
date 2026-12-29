@@ -17,7 +17,10 @@ export function seal(key: Uint8Array, name: string, plain: Uint8Array): Sealed {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(Buffer.from(`remora/1/${name}`));
-  return { nonce, data: Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]) };
+  return {
+    nonce,
+    data: Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]),
+  };
 }
 
 export function open(key: Uint8Array, name: string, sealed: Sealed): Buffer {
@@ -53,7 +56,8 @@ export function keyFromPassphrase(
   });
 }
 
-export const sha256 = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex');
+export const sha256 = (text: string | Uint8Array) =>
+  createHash('sha256').update(text).digest('hex');
 
 export function sameText(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));

@@ -7,14 +7,23 @@ import { home, PASS, reply, site, type Home } from './helpers.ts';
 
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 // `script` gives a program a terminal of its own. The one on macOS takes other options.
-const skip = process.platform === 'linux' && existsSync('/usr/bin/script') ? false : 'needs script(1)';
+const skip =
+  process.platform === 'linux' && existsSync('/usr/bin/script') ? false : 'needs script(1)';
 
 /** Types into a real terminal, one answer after the other, and keeps what was on the screen. */
 function terminal(r: Home, args: string[]) {
-  const command = [process.execPath, '--experimental-strip-types', '--disable-warning=ExperimentalWarning', cli, ...args]
+  const command = [
+    process.execPath,
+    '--experimental-strip-types',
+    '--disable-warning=ExperimentalWarning',
+    cli,
+    ...args,
+  ]
     .map((part) => `'${part.replaceAll("'", `'\\''`)}'`)
     .join(' ');
-  const child = spawn('/usr/bin/script', ['-qefc', command, '/dev/null'], { env: { ...r.env, TERM: 'xterm' } });
+  const child = spawn('/usr/bin/script', ['-qefc', command, '/dev/null'], {
+    env: { ...r.env, TERM: 'xterm' },
+  });
   let screen = '';
   let from = 0;
   let look = () => {};
@@ -27,7 +36,10 @@ function terminal(r: Home, args: string[]) {
     /** Waits for something new on the screen. */
     see: (text: string) =>
       new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`Never saw "${text}":\n${screen}`)), 20_000);
+        const timer = setTimeout(
+          () => reject(new Error(`Never saw "${text}":\n${screen}`)),
+          20_000,
+        );
         look = () => {
           const at = screen.indexOf(text, from);
           if (at < 0) return;
@@ -63,7 +75,10 @@ test('a person at a terminal', { skip }, async () => {
   first.type('sk-local-0123456789\r');
   await first.see('Signed in to');
   assert.equal(await first.code, 0);
-  assert.ok(!first.screen().includes(PASS) && !first.screen().includes('sk-local'), 'nothing secret is shown');
+  assert.ok(
+    !first.screen().includes(PASS) && !first.screen().includes('sk-local'),
+    'nothing secret is shown',
+  );
 
   await r.run(['lock']);
   const open = terminal(r, ['call', 'acme', '/me']);
@@ -76,7 +91,9 @@ test('a person at a terminal', { skip }, async () => {
   unlock.type(`${PASS}\r`);
   assert.equal(await unlock.code, 0);
 
-  const jobs = ['/a', '/b', '/c'].map((path) => r.start(['call', 'acme', 'POST', path, '-d', 'x=\x1b[2J1']));
+  const jobs = ['/a', '/b', '/c'].map((path) =>
+    r.start(['call', 'acme', 'POST', path, '-d', 'x=\x1b[2J1']),
+  );
   await new Promise((done) => setTimeout(done, 1500));
   const approve = terminal(r, ['approve']);
   await approve.see('Passphrase: ');
@@ -86,7 +103,10 @@ test('a person at a terminal', { skip }, async () => {
     approve.type(key);
   }
   assert.equal(await approve.code, 0, approve.screen());
-  assert.ok(!approve.screen().includes('\x1b[2J'), 'an agent cannot clear the screen of the person');
+  assert.ok(
+    !approve.screen().includes('\x1b[2J'),
+    'an agent cannot clear the screen of the person',
+  );
   const codes = (await Promise.all(jobs.map((job) => job.done))).map((job) => job.code);
   assert.equal(codes.filter((code) => code === 0).length, 2);
   assert.equal(codes.filter((code) => code === 5).length, 1);

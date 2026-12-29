@@ -82,8 +82,27 @@ async function rig(host = 'localhost') {
   const ca = join(dir, `${relay.port}.pem`);
   writeFileSync(ca, relay.cert);
   const curl = (args: string[], token = relay.token) =>
-    exec('curl', ['-sS', '--max-time', '10', '--noproxy', '', '--cacert', ca, '-x', `http://x:${token}@127.0.0.1:${relay.port}`, ...args]);
-  return { relay, port, got, asked, curl, base: `https://${host}:${port}`, say: (yes: boolean) => (answer = yes) };
+    exec('curl', [
+      '-sS',
+      '--max-time',
+      '10',
+      '--noproxy',
+      '',
+      '--cacert',
+      ca,
+      '-x',
+      `http://x:${token}@127.0.0.1:${relay.port}`,
+      ...args,
+    ]);
+  return {
+    relay,
+    port,
+    got,
+    asked,
+    curl,
+    base: `https://${host}:${port}`,
+    say: (yes: boolean) => (answer = yes),
+  };
 }
 
 test('the key is added on the way out, and rules hold', async () => {
@@ -121,7 +140,9 @@ test('a request line cannot send the key to another host', async () => {
     new Promise<string>((resolve, reject) => {
       const socket = connect(relay.port, '127.0.0.1', () => {
         const auth = Buffer.from(`x:${relay.token}`).toString('base64');
-        socket.write(`CONNECT localhost:${port} HTTP/1.1\r\nProxy-Authorization: Basic ${auth}\r\n\r\n`);
+        socket.write(
+          `CONNECT localhost:${port} HTTP/1.1\r\nProxy-Authorization: Basic ${auth}\r\n\r\n`,
+        );
         socket.once('data', () => {
           const secure = connectTls({ socket, servername: 'localhost', ca: relay.cert }, () => {
             secure.write(`GET ${line} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);

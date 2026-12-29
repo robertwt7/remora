@@ -49,7 +49,9 @@ export class Vault {
 
   #setMeta(name: string, value: string | Uint8Array): void {
     this.#db
-      .prepare('INSERT INTO meta VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value')
+      .prepare(
+        'INSERT INTO meta VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value',
+      )
       .run(name, typeof value === 'string' ? Buffer.from(value) : value);
   }
 
@@ -122,7 +124,10 @@ export class Vault {
       outer = readFileSync(this.#keyFile);
     }
     try {
-      return open(outer, 'data-key', { nonce: wrapped.subarray(0, 12), data: wrapped.subarray(12) });
+      return open(outer, 'data-key', {
+        nonce: wrapped.subarray(0, 12),
+        data: wrapped.subarray(12),
+      });
     } catch {
       return undefined;
     }
@@ -170,7 +175,10 @@ export class Vault {
       const sealed = { nonce: row.nonce as Uint8Array, data: row.data as Uint8Array };
       return JSON.parse(open(key, name, sealed).toString()) as T;
     } catch {
-      throw new RemoraError('ERROR', `The record "${name}" was changed or damaged, so it isn't used.`);
+      throw new RemoraError(
+        'ERROR',
+        `The record "${name}" was changed or damaged, so it isn't used.`,
+      );
     }
   }
 

@@ -120,7 +120,14 @@ export async function startRelay(
     const gone = new AbortController();
     response.once('close', () => gone.abort());
     try {
-      await hooks.gate(service, decision, title, `${method} ${url.pathname}`, body?.toString('utf8') ?? '', gone.signal);
+      await hooks.gate(
+        service,
+        decision,
+        title,
+        `${method} ${url.pathname}`,
+        body?.toString('utf8') ?? '',
+        gone.signal,
+      );
     } catch (error) {
       hooks.record(id, `${method} ${url.pathname}`, 'refused');
       throw error;
@@ -198,14 +205,18 @@ export async function startRelay(
       response.writeHead(reply.statusCode ?? 502, reply.headers);
       reply.pipe(response);
     });
-    out.once('error', () => (response.headersSent ? response.destroy() : response.writeHead(502).end()));
+    out.once('error', () =>
+      response.headersSent ? response.destroy() : response.writeHead(502).end(),
+    );
     request.pipe(out);
   });
 
   outer.on('connect', (request: IncomingMessage, socket: Socket, head: Buffer) => {
     keep(socket);
     if (!allowed(request)) {
-      socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="remora"\r\ncontent-length: 0\r\n\r\n');
+      socket.end(
+        'HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="remora"\r\ncontent-length: 0\r\n\r\n',
+      );
       return;
     }
     const at = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(request.url ?? '');

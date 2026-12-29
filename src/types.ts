@@ -126,13 +126,7 @@ export interface LogEvent {
 
 /** Everything that can go wrong in a way an agent or a person should act on. */
 export type Problem =
-  | 'ERROR'
-  | 'USAGE'
-  | 'LOCKED'
-  | 'NEEDS_LOGIN'
-  | 'REFUSED'
-  | 'WAITING'
-  | 'BLOCKED';
+  'ERROR' | 'USAGE' | 'LOCKED' | 'NEEDS_LOGIN' | 'REFUSED' | 'WAITING' | 'BLOCKED';
 
 export const EXIT: Record<Problem, number> = {
   ERROR: 1,

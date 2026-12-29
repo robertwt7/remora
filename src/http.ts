@@ -162,7 +162,11 @@ export async function sendApi(
     const next = response.headers.get('location');
     if (next && [301, 302, 303, 307, 308].includes(response.status) && hop < 5) {
       const to = new URL(next, target);
-      if (to.host === target.host && to.protocol === target.protocol && /^(GET|HEAD)$/.test(method)) {
+      if (
+        to.host === target.host &&
+        to.protocol === target.protocol &&
+        /^(GET|HEAD)$/.test(method)
+      ) {
         await response.body?.cancel();
         target = to;
         continue;

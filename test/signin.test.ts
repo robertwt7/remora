@@ -12,15 +12,32 @@ async function provider(options: { expiresIn?: number; deny?: boolean } = {}) {
   const refresh = new Set<string>();
   const state = { refreshes: 0, registered: [] as string[][], options };
   const give = () => {
-    const tokens = { access: `at-${randomBytes(9).toString('hex')}`, refresh: `rt-${randomBytes(9).toString('hex')}` };
+    const tokens = {
+      access: `at-${randomBytes(9).toString('hex')}`,
+      refresh: `rt-${randomBytes(9).toString('hex')}`,
+    };
     access.clear();
     access.add(tokens.access);
     refresh.add(tokens.refresh);
-    return { access_token: tokens.access, refresh_token: tokens.refresh, token_type: 'Bearer', expires_in: options.expiresIn ?? 3600 };
+    return {
+      access_token: tokens.access,
+      refresh_token: tokens.refresh,
+      token_type: 'Bearer',
+      expires_in: options.expiresIn ?? 3600,
+    };
   };
   const tools = [
-    { name: 'list_things', description: 'Lists things', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
-    { name: 'make_thing', description: 'Makes one', inputSchema: { type: 'object', properties: { name: { type: 'string' } } } },
+    {
+      name: 'list_things',
+      description: 'Lists things',
+      inputSchema: { type: 'object' },
+      annotations: { readOnlyHint: true },
+    },
+    {
+      name: 'make_thing',
+      description: 'Makes one',
+      inputSchema: { type: 'object', properties: { name: { type: 'string' } } },
+    },
   ];
   const server = await site((request, response) => {
     const base = `http://${request.headers.host}`;
@@ -60,21 +77,35 @@ async function provider(options: { expiresIn?: number; deny?: boolean } = {}) {
         return void response.writeHead(302, { location: back.href }).end();
       }
       case '/device':
-        return reply(response, 200, { device_code: 'dc', user_code: 'ABCD-1234', verification_uri: `${base}/type`, interval: 1, expires_in: 60 });
+        return reply(response, 200, {
+          device_code: 'dc',
+          user_code: 'ABCD-1234',
+          verification_uri: `${base}/type`,
+          interval: 1,
+          expires_in: 60,
+        });
       case '/token': {
         const grant = form.get('grant_type');
         if (grant === 'authorization_code') {
           const known = codes.get(form.get('code')!);
           codes.delete(form.get('code')!);
-          const proof = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
-          if (!known || known.challenge !== proof || known.redirect !== form.get('redirect_uri') || known.client !== form.get('client_id')) {
+          const proof = createHash('sha256')
+            .update(form.get('code_verifier') ?? '')
+            .digest('base64url');
+          if (
+            !known ||
+            known.challenge !== proof ||
+            known.redirect !== form.get('redirect_uri') ||
+            known.client !== form.get('client_id')
+          ) {
             return reply(response, 400, { error: 'invalid_grant' });
           }
           return reply(response, 200, give());
         }
         if (grant === 'refresh_token') {
           // Each one works once.
-          if (!refresh.delete(form.get('refresh_token')!)) return reply(response, 400, { error: 'invalid_grant' });
+          if (!refresh.delete(form.get('refresh_token')!))
+            return reply(response, 400, { error: 'invalid_grant' });
           state.refreshes += 1;
           return reply(response, 200, give());
         }
@@ -86,21 +117,39 @@ async function provider(options: { expiresIn?: number; deny?: boolean } = {}) {
           : reply(response, 401, {});
       case '/mcp': {
         if (!access.has(request.headers.authorization?.slice(7) ?? '')) {
-          response.setHeader('www-authenticate', `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`);
+          response.setHeader(
+            'www-authenticate',
+            `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
+          );
           return reply(response, 401, {});
         }
         if (request.method !== 'POST') return void response.writeHead(405).end();
-        const message = JSON.parse(request.body) as { id?: number; method: string; params: Record<string, never> };
+        const message = JSON.parse(request.body) as {
+          id?: number;
+          method: string;
+          params: Record<string, never>;
+        };
         if (message.id === undefined) return void response.writeHead(202).end();
-        const answer = (result: unknown) => reply(response, 200, { jsonrpc: '2.0', id: message.id, result });
+        const answer = (result: unknown) =>
+          reply(response, 200, { jsonrpc: '2.0', id: message.id, result });
         if (message.method === 'initialize') {
-          return answer({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } });
+          return answer({
+            protocolVersion: '2025-06-18',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fake', version: '1' },
+          });
         }
         if (message.method === 'tools/list') return answer({ tools });
         if (message.method === 'tools/call') {
-          return answer({ content: [{ type: 'text', text: `did ${JSON.stringify(message.params)}` }] });
+          return answer({
+            content: [{ type: 'text', text: `did ${JSON.stringify(message.params)}` }],
+          });
         }
-        return reply(response, 200, { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'no' } });
+        return reply(response, 200, {
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: -32601, message: 'no' },
+        });
       }
     }
     reply(response, 404, {});
@@ -162,12 +211,28 @@ test('an MCP server, from its sign-in page to a tool', async () => {
 
 test('OAuth for an API, with tokens that are renewed once', async () => {
   const [r, { server, state, revoke }] = await Promise.all([home(), provider({ expiresIn: 1 })]);
-  const args = ['acme', '--api', server.url, '--check', '/api/me', '--authorize', `${server.url}/authorize`, '--token-url', `${server.url}/token`, '--client-id', 'mine', '--oauth'];
+  const args = [
+    'acme',
+    '--api',
+    server.url,
+    '--check',
+    '/api/me',
+    '--authorize',
+    `${server.url}/authorize`,
+    '--token-url',
+    `${server.url}/token`,
+    '--client-id',
+    'mine',
+    '--oauth',
+  ];
   const signedIn = await login(r, args);
   assert.equal(signedIn.code, 0, signedIn.err);
   const before = state.refreshes;
   const all = await Promise.all([1, 2, 3, 4].map(() => r.run(['call', 'acme', '/api/me'])));
-  assert.deepEqual(all.map((one) => one.code), [0, 0, 0, 0]);
+  assert.deepEqual(
+    all.map((one) => one.code),
+    [0, 0, 0, 0],
+  );
   assert.ok(state.refreshes > before);
   revoke();
   assert.equal((await r.run(['call', 'acme', '/api/me'])).code, 4);
@@ -175,7 +240,21 @@ test('OAuth for an API, with tokens that are renewed once', async () => {
 
 test('OAuth with a code to type', async () => {
   const [r, { server }] = await Promise.all([home(), provider()]);
-  const done = await r.run(['login', 'acme', '--api', server.url, '--check', '/api/me', '--device-url', `${server.url}/device`, '--token-url', `${server.url}/token`, '--client-id', 'mine', '--device']);
+  const done = await r.run([
+    'login',
+    'acme',
+    '--api',
+    server.url,
+    '--check',
+    '/api/me',
+    '--device-url',
+    `${server.url}/device`,
+    '--token-url',
+    `${server.url}/token`,
+    '--client-id',
+    'mine',
+    '--device',
+  ]);
   assert.match(done.err, /ABCD-1234/);
   assert.equal(done.code, 0, done.err);
 });
@@ -221,7 +300,13 @@ function talk(r: Home, names: string[], env: Record<string, string> = {}) {
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', cli, 'mcp', ...names],
+        args: [
+          '--experimental-strip-types',
+          '--disable-warning=ExperimentalWarning',
+          cli,
+          'mcp',
+          ...names,
+        ],
         env: { ...r.env, ...env },
         stderr: 'inherit',
       }),
@@ -239,14 +324,30 @@ test('a local MCP server, and Remora as the one server for everything', async ()
   const r = await home();
   const file = join(r.dir, 'server.mjs');
   writeFileSync(file, LOCAL);
-  const added = await r.run(['login', 'local', '--command', `${process.execPath} ${file}`, '--env', 'ITS_KEY', '--token-stdin'], { input: 'abc-12345678\n' });
+  const added = await r.run(
+    [
+      'login',
+      'local',
+      '--command',
+      `${process.execPath} ${file}`,
+      '--env',
+      'ITS_KEY',
+      '--token-stdin',
+    ],
+    { input: 'abc-12345678\n' },
+  );
   assert.equal(added.code, 0, added.err);
   const api = await site((request, response) => reply(response, 200, { got: request.body }));
-  await r.run(['login', 'acme', '--api', api.url, '--token-stdin'], { input: 'sk-local-0123456789\n' });
+  await r.run(['login', 'acme', '--api', api.url, '--token-stdin'], {
+    input: 'sk-local-0123456789\n',
+  });
 
   const { client, use } = await talk(r, []);
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name), ['remora_status', 'remora_call', 'remora_tools', 'remora_use', 'remora_web', 'remora_wait']);
+  assert.deepEqual(
+    tools.map((tool) => tool.name),
+    ['remora_status', 'remora_call', 'remora_tools', 'remora_use', 'remora_web', 'remora_wait'],
+  );
   assert.match((await use('remora_status')).text, /"local"/);
   assert.match((await use('remora_tools', { service: 'local' })).text, /^key \(allow\)/);
   assert.equal((await use('remora_use', { service: 'local', tool: 'key' })).text, 'key true 0');
@@ -265,6 +366,9 @@ test('a local MCP server, and Remora as the one server for everything', async ()
   const names = (await direct.client.listTools()).tools.map((tool) => tool.name);
   assert.deepEqual(names, ['key', 'remora_wait']);
   assert.equal((await direct.use('key')).text, 'key true 0');
-  assert.ok((await direct.use('remora_call', { service: 'acme', path: '/x' })).isError, 'only what was named');
+  assert.ok(
+    (await direct.use('remora_call', { service: 'acme', path: '/x' })).isError,
+    'only what was named',
+  );
   await direct.client.close();
 });

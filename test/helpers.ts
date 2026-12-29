@@ -27,7 +27,10 @@ export interface Home {
   dir: string;
   env: Record<string, string>;
   start: (args: string[], options?: { input?: string; env?: Record<string, string> }) => Started;
-  run: (args: string[], options?: { input?: string; env?: Record<string, string> }) => Promise<Done>;
+  run: (
+    args: string[],
+    options?: { input?: string; env?: Record<string, string> },
+  ) => Promise<Done>;
   /** As the person, who knows the passphrase. */
   person: (args: string[]) => Promise<Done>;
 }
@@ -70,7 +73,12 @@ export async function home(setup: 'passphrase' | 'file' | 'none' = 'passphrase')
       new Promise<string>((resolve, reject) => {
         const look = () => {
           const all = out + err;
-          const found = typeof text === 'string' ? (all.includes(text) ? text : undefined) : text.exec(all)?.[0];
+          const found =
+            typeof text === 'string'
+              ? all.includes(text)
+                ? text
+                : undefined
+              : text.exec(all)?.[0];
           if (found !== undefined) resolve(found);
           else if (child.exitCode !== null) reject(new Error(`Ended without "${text}":\n${all}`));
           else return;
