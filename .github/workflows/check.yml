@@ -16,6 +16,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: [22, 24]
+        # GitHub is short of Macs, and cancels a job that waits 15 minutes for one. That failed
+        # 4 of our first 6 runs. So one Mac is enough: Linux and Windows try Node 22.
+        exclude:
+          - os: macos-latest
+            node: 22
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     env:
