@@ -34,11 +34,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      # Node stopped bringing it along in version 25.
-      - shell: bash
-        run: command -v corepack || npm install --global corepack
-      - run: corepack enable
+      # Node stopped bringing corepack along in version 25. Windows has another Node with a corepack
+      # of its own, so yarn has to be put next to the one that is tested.
+      - name: Get yarn
+        shell: bash
+        run: |
+          if [ ${{ matrix.node }} -lt 25 ]; then
+            corepack enable
+          else
+            npm install --global corepack
+            node "$(npm root --global)/corepack/dist/corepack.js" enable --install-directory "$(dirname "$(command -v node)")"
+          fi
       - run: yarn install --immutable
+      - name: It runs on the Node that is tested
+        shell: bash
+        run: yarn exec node --version | tee /dev/stderr | grep -q '^v${{ matrix.node }}\.'
       - run: yarn check-types
       - run: yarn format:check
         if: matrix.os == 'ubuntu-latest'
