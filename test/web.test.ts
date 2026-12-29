@@ -142,6 +142,8 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     assert.match(open.out, /^OK http:\/\/127\.0\.0\.1:\d+\/\nTitle: My shop/);
     await r.run(['web', 'close', 'shop']);
     assert.equal((await r.run(['web', 'open', 'shop'])).code, 0);
+    const tabs = (await r.run(['web', 'tabs', 'shop'])).out;
+    assert.equal(tabs.trim().split('\n').length, 1, `only the site is open:\n${tabs}`);
     await r.person(['logout', 'other']);
   });
 

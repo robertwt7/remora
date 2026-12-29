@@ -30,6 +30,7 @@ interface Session {
   fence: Fence;
   port: number;
   headless: boolean;
+  started: number;
   browser?: Browser | undefined;
   page?: Page | undefined;
   /** The last page outline the agent got, to say what changed. */
@@ -219,6 +220,7 @@ export class Browsers {
         fence,
         port,
         headless,
+        started: Date.now(),
         outline: '',
         notes: [],
         lastOpen: 0,
@@ -284,11 +286,18 @@ export class Browsers {
     context.pages().forEach(watch);
     context.on('page', (page) => {
       watch(page);
+      // A tab this early is one from last time, which Chrome opens again by itself.
+      if (Date.now() - session.started < 3000) return;
       session.page = page;
       session.notes.push('A new tab opened, and is now the one in use.');
     });
     session.browser = browser;
-    session.page = (await inFront(context.pages())) ?? (await context.newPage());
+    const pages = context.pages();
+    const empty = (page: Page) => /^(about|chrome|edge|brave)(-\w+)?:/.test(page.url());
+    session.page =
+      (await inFront(pages.filter((page) => !empty(page)))) ??
+      (await inFront(pages)) ??
+      (await context.newPage());
     session.notes = [];
   }
 
@@ -615,7 +624,13 @@ export class Browsers {
     const path = join(dir, `${service.id}-${Date.now()}.png`);
     const image = ref
       ? await this.#found(this.#element(service, ref).screenshot({ timeout: PICTURE_MS }), ref)
-      : await page.screenshot({ fullPage: full, timeout: PICTURE_MS });
+      : await page.screenshot({ fullPage: full, timeout: ACT_MS }).catch(async () => {
+          // Now and then Chrome doesn't draw a page until it's asked to show it.
+          await page.bringToFront();
+          return page.screenshot({ fullPage: full, timeout: PICTURE_MS }).catch(() => {
+            throw new RemoraError('ERROR', "Chrome didn't draw the page in time. Try again.");
+          });
+        });
     writeFileSync(path, image, { mode: 0o600 });
     return path;
   }
@@ -712,6 +727,8 @@ async function keepLogins(profile: string): Promise<void> {
         "new Promise((done) => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done))",
       );
       const control = await browser.newBrowserCDPSession();
+      // Tabs that are open at the end would be there again when the person signs in.
+      for (const tab of browser.contexts()[0]!.pages()) await tab.close().catch(() => {});
       await control.send('Browser.close').catch(() => {});
     } catch {
       // Signing in still works. Some sites will only ask again sooner.
