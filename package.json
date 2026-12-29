@@ -1,0 +1,50 @@
+{
+  "name": "remora-cli",
+  "version": "0.1.0",
+  "description": "One login for your AI agents. Sign in once to APIs, MCP servers and websites; agents use the connection and never see the key.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "remora": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skill",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "homepage": "https://sharkware.dev/remora",
+  "keywords": [
+    "ai",
+    "agents",
+    "auth",
+    "credentials",
+    "vault",
+    "mcp",
+    "oauth",
+    "browser",
+    "cli"
+  ],
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check-types": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "packageManager": "yarn@4.17.0",
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "playwright-core": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "prettier": "^3.10.3",
+    "typescript": "5.9.3"
+  }
+}
