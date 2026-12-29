@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - name: The tag and package.json name the same version
+        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
+      - run: yarn install --immutable
+      - run: make pack
+      - name: Make the release, with the commits since the last one
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          git log --format='- %s' "${last:+$last..}$TAG" | grep -v '^- Release [0-9]' > notes.md || true
+          gh release create "$TAG" ./*.tgz --verify-tag --title "Remora ${TAG#v}" --notes-file notes.md

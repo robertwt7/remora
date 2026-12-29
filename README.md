@@ -87,10 +87,14 @@ It can't protect you from everything. [SECURITY.md](SECURITY.md) says what it ca
 ## Working on it
 
 ```sh
-corepack enable && yarn
-yarn check        # types, format, tests
-yarn build && node dist/cli.js help
+corepack enable
+make setup
+make dev          # a terminal where `remora` is this code, with a practice vault
+make check        # types, format, tests
+make              # everything else
 ```
+
+On Windows, without `make`: `yarn`, `yarn check`, `yarn build`.
 
 The tests use pretend services on your own computer. The browser tests need a Chrome and a screen, and are left out without them. Set `REMORA_CHROME` if yours isn't found.
 
