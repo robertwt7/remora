@@ -817,7 +817,8 @@ interface JobView {
 }
 
 function printJob(job: JobView): void {
-  const who = `${job.agent}${job.kind === 'handoff' ? ' needs you in' : ' wants to use'} ${job.service}`;
+  const agent = job.agent === 'you' ? 'A program on this computer' : job.agent;
+  const who = `${agent}${job.kind === 'handoff' ? ' needs you in' : ' wants to use'} ${job.service}`;
   out(`\n${onOut('bold', `#${job.id}  ${who}`)}  ${onOut('dim', ago(job.askedAt))}`);
   out(`  ${job.title}`);
   if (job.detail) out(job.detail.split('\n').map((line) => onOut('dim', `  ${line}`)).join('\n'));
