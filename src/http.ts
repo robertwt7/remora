@@ -1,3 +1,4 @@
+import { fetchOutside } from './outside.ts';
 import type { ApiConfig, Auth, Service } from './types.ts';
 import { RemoraError } from './types.ts';
 
@@ -147,7 +148,7 @@ export async function sendApi(
     if (!sent.has('user-agent')) sent.set('user-agent', 'remora');
     let response: Response;
     try {
-      response = await fetch(address, {
+      response = await fetchOutside(address, {
         method,
         headers: sent,
         body: body && body.length > 0 ? new Uint8Array(body) : null,

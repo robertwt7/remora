@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { platform } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { isOpen, McpServers, signInToMcp } from './mcp.ts';
 import { notify } from './notify.ts';
 import { refresh, signInWithBrowser, signInWithCode, type Client } from './oauth.ts';
 import { dataDir, keyPath, privateDir, proofPath, socketPath, vaultPath } from './paths.ts';
+import { describeProxy } from './outside.ts';
 import { decide, describeRequest } from './policy.ts';
 import { relayEnv, startRelay, type Relay } from './relay.ts';
 import { oneLine, plain } from './text.ts';
@@ -667,6 +668,7 @@ export class Daemon {
       node: process.version,
       platform: `${platform()} ${process.arch}`,
       folder: dataDir(),
+      proxy: describeProxy(),
       chrome: findChrome(),
       display: hasDisplay(),
       vault: this.#vault.exists
@@ -1139,7 +1141,7 @@ export class Daemon {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const cert = join(dir, `${relay.port}.pem`);
     const bundle = join(dir, `${relay.port}-all.pem`);
-    writeFileSync(cert, relay.cert, { mode: 0o600 });
+    writeFileSync(cert, [relay.cert.trim(), ...company(), ''].join('\n'), { mode: 0o600 });
     writeFileSync(bundle, `${[relay.cert, ...trusted()].join('\n')}\n`, { mode: 0o600 });
     context.event({
       env: relayEnv(relay, services, bundle, cert),
@@ -1166,7 +1168,17 @@ function trusted(): string[] {
   } catch {
     // The ones that come with Node will do.
   }
-  return [...roots];
+  return [...roots, ...company()];
+}
+
+/** The certificate of a company that checks encrypted traffic, if Node was told where it is. */
+function company(): string[] {
+  const { NODE_EXTRA_CA_CERTS: path } = process.env;
+  try {
+    return path ? [readFileSync(path, 'utf8').trim()] : [];
+  } catch {
+    return [];
+  }
 }
 
 /** A long title is cut, and then goes in full with the details. */

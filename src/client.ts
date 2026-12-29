@@ -21,11 +21,15 @@ function startDaemon(): void {
   const env = { ...process.env };
   // These belong to whoever ran the command, not to the process that serves everyone.
   for (const name of Object.keys(env)) {
-    if (/^(https?|all|no)_proxy$/i.test(name) && process.env.REMORA_RUN) delete env[name];
+    if (/^(https?|all|no)_proxy$|_CERTS?$|_BUNDLE$/i.test(name) && process.env.REMORA_RUN) {
+      delete env[name];
+    }
   }
   delete env.REMORA_AGENT_TOKEN;
   delete env.REMORA_RUN;
   delete env.NODE_OPTIONS;
+  // Keys only ever go to a server that has proven who it is.
+  delete env.NODE_TLS_REJECT_UNAUTHORIZED;
   const child = spawn(
     process.execPath,
     [...process.execArgv, '--disable-warning=ExperimentalWarning', entry, 'daemon'],

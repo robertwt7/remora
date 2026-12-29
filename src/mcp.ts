@@ -10,6 +10,7 @@ import {
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { waitForCallback } from './oauth.ts';
 import { addAuth } from './http.ts';
+import { fetchOutside } from './outside.ts';
 import type { Service } from './types.ts';
 import { RemoraError } from './types.ts';
 import { VERSION } from './version.ts';
@@ -154,11 +155,13 @@ export class McpServers {
       const headers = new Headers();
       addAuth(how, user ? { token, user } : { token }, headers, address);
       return new StreamableHTTPClientTransport(address, {
+        fetch: fetchOutside,
         requestInit: { headers: Object.fromEntries(headers) },
         redirectPolicy: 'same-origin',
       });
     }
     return new StreamableHTTPClientTransport(address, {
+      fetch: fetchOutside,
       redirectPolicy: 'same-origin',
       // A server that never asked for a login has nothing saved, and needs no provider.
       ...(service.secret.mcp ? { authProvider: new Provider(service, this.#save) } : {}),
@@ -253,7 +256,11 @@ export async function signInToMcp(
     service.secret.mcp = {};
     const signIn = { redirectUri: callback.redirectUri, state: callback.state, show };
     const provider = new Provider(service, () => {}, signIn, scope);
-    const options = { serverUrl: service.mcp!.url!, ...(scope ? { scope } : {}) };
+    const options = {
+      serverUrl: service.mcp!.url!,
+      fetchFn: fetchOutside,
+      ...(scope ? { scope } : {}),
+    };
     let result = await auth(provider, options);
     if (result === 'REDIRECT') {
       const answer = await callback.answer;

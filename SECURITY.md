@@ -28,6 +28,7 @@ Please read this part. Remora makes a mistake much less likely and much less cos
 - **The browser profile isn't sealed by the vault.** Its cookies are protected as well as Chrome protects them on your system. While the browser is open, a program on this computer can reach its debugging port and see the page, and the cookies with it.
 - **`--no-passphrase`** keeps the key in a file. Then an agent that runs as you can approve its own requests. It is meant for servers and CI.
 - **Reading can change things too.** Some services do things on a GET, and a link on a website can log you out. Set `remora rules <name> --read ask` where that matters.
+- **Behind a company proxy,** Remora can't always look up where a website's host is. Then it's the proxy that decides whether a host inside the company can be reached.
 - **An MCP server says itself which of its tools only read.** Remora believes it. To be sure, add your own rules.
 - **What an agent reads, it knows.** It can repeat it anywhere else it has access to.
 - **Answers in `remora run` aren't filtered.** If a service sends your key back, the program sees it.

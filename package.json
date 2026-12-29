@@ -48,7 +48,8 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "cross-spawn": "^7.0.5",
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "undici": "^7.30.0"
   },
   "devDependencies": {
     "@types/cross-spawn": "^6.0.6",

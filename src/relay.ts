@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, request as plainRequest, type IncomingMessage } from 'node:http';
 import { request as secureRequest } from 'node:https';
-import { connect, type AddressInfo, type Socket } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { TLSSocket, type ConnectionOptions } from 'node:tls';
 import { Authority } from './certificate.ts';
 import { sameText } from './crypto.ts';
 import { addAuth, authFor, cleanHeaders, MAX_BODY, type Credential } from './http.ts';
+import { outside, reach, sendPlain } from './outside.ts';
 import { decide, describeRequest } from './policy.ts';
 import type { ApiConfig, Decision, Service } from './types.ts';
 import { RemoraError } from './types.ts';
@@ -147,10 +148,12 @@ export async function startRelay(
     headers.set('host', url.host);
 
     await new Promise<void>((resolve, reject) => {
-      const send = url.protocol === 'https:' ? secureRequest : plainRequest;
+      const secure = url.protocol === 'https:';
+      const send = secure ? secureRequest : plainRequest;
+      const way = secure ? { agent: outside } : {};
       const out = send(
         target,
-        { method, headers: Object.fromEntries(headers), signal: gone.signal, ...upstream },
+        { method, headers: Object.fromEntries(headers), signal: gone.signal, ...way, ...upstream },
         (reply) => {
           const status = reply.statusCode ?? 502;
           if (status === 401) hooks.needsLogin(service);
@@ -201,7 +204,7 @@ export async function startRelay(
     const headers = { ...request.headers };
     delete headers['proxy-authorization'];
     delete headers['proxy-connection'];
-    const out = plainRequest(url, { method: request.method, headers }, (reply) => {
+    const out = sendPlain(url, { method: request.method, headers }, (reply) => {
       response.writeHead(reply.statusCode ?? 502, reply.headers);
       reply.pipe(response);
     });
@@ -226,14 +229,18 @@ export async function startRelay(
     const id = owners.get(key);
     if (!id) {
       if (strict) return void socket.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n');
-      const out = connect(Number(port), host.replace(/^\[|\]$/g, ''), () => {
-        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-        if (head.length > 0) out.write(head);
-        out.pipe(socket).pipe(out);
-      });
-      keep(out);
-      out.once('close', () => socket.destroy());
-      socket.once('close', () => out.destroy());
+      reach(host, Number(port)).then(
+        (out) => {
+          keep(out);
+          if (socket.destroyed) return void out.destroy();
+          socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+          if (head.length > 0) out.write(head);
+          out.pipe(socket).pipe(out);
+          out.once('close', () => socket.destroy());
+          socket.once('close', () => out.destroy());
+        },
+        () => socket.end('HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n'),
+      );
       return;
     }
     socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');

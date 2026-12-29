@@ -1117,6 +1117,7 @@ async function doctor(): Promise<void> {
     ['Vault', String(found.vault)],
     ['Browser', String(found.chrome ?? 'none found: needed for websites only')],
     ['Screen', found.display ? 'yes' : 'no: you need one to sign in to websites'],
+    ['Proxy', String(found.proxy ?? 'none')],
     ['Log', join(String(found.folder), 'daemon.log')],
   ];
   out(table(rows));
@@ -1213,6 +1214,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
   daemon: async () => {
     process.umask(0o077);
     const { Daemon } = await import('./daemon.ts');
+    const { keepLocalDirect } = await import('./outside.ts');
+    keepLocalDirect();
     const daemon = new Daemon();
     if (!(await daemon.listen())) process.exit(0);
     for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {

@@ -41,12 +41,16 @@ export function isPublic(address: string): boolean {
   return !notPublic.check(address, family === 6 ? 'ipv6' : 'ipv4');
 }
 
-/** Looks a host up and returns an address to connect to, or nothing if any answer is private. */
-export async function publicAddress(host: string): Promise<string | undefined> {
+/**
+ * Looks a host up and returns an address to connect to, or nothing if any answer is private.
+ * Behind a proxy, a computer often can't look up hosts outside: that's what `unknown` is for.
+ */
+export async function publicAddress(host: string, unknown?: string): Promise<string | undefined> {
   const bare = host.replace(/^\[|\]$/g, '');
   if (isIP(bare)) return isPublic(bare) ? bare : undefined;
   const found = await lookup(bare, { all: true }).catch(() => []);
-  if (found.length === 0 || !found.every((one) => isPublic(one.address))) return undefined;
+  if (found.length === 0) return unknown;
+  if (!found.every((one) => isPublic(one.address))) return undefined;
   return (found.find((one) => one.family === 4) ?? found[0]!).address;
 }
 

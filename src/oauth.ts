@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { OAuthEntry } from './catalog.ts';
+import { fetchOutside } from './outside.ts';
 import type { OAuthSecret } from './types.ts';
 import { RemoraError } from './types.ts';
 import { sameText } from './crypto.ts';
@@ -92,7 +93,7 @@ async function askForToken(
 ): Promise<TokenReply & { status: number }> {
   let response: Response;
   try {
-    response = await fetch(tokenUrl, {
+    response = await fetchOutside(tokenUrl, {
       method: 'POST',
       headers: { accept: 'application/json' },
       body: new URLSearchParams(form),
