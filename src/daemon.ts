@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { platform } from 'node:os';
@@ -7,11 +8,11 @@ import type { OAuthEntry } from './catalog.ts';
 import { findChrome, hasDisplay } from './chrome.ts';
 import { Desk, type Answer, type JobView } from './desk.ts';
 import { apiUrl, authFor, cleanHeaders, sendApi, type ApiReply, type Credential } from './http.ts';
-import { openSocket, receive, send, type ToDaemon } from './ipc.ts';
+import { openSocket, proofFor, receive, send, type ToDaemon } from './ipc.ts';
 import { isOpen, McpServers, signInToMcp } from './mcp.ts';
 import { notify } from './notify.ts';
 import { refresh, signInWithBrowser, signInWithCode, type Client } from './oauth.ts';
-import { dataDir, keyPath, privateDir, socketPath, vaultPath } from './paths.ts';
+import { dataDir, keyPath, privateDir, proofPath, socketPath, vaultPath } from './paths.ts';
 import { decide, describeRequest } from './policy.ts';
 import { relayEnv, startRelay, type Relay } from './relay.ts';
 import { oneLine, plain } from './text.ts';
@@ -73,6 +74,7 @@ export class Daemon {
   readonly #relays = new Set<Relay>();
   readonly #refreshing = new Map<string, Promise<void>>();
   readonly #sockets = new Set<Socket>();
+  readonly #proof = randomBytes(32).toString('hex');
   #server: Server | undefined;
   #watchers = 0;
   #busy = 0;
@@ -107,6 +109,7 @@ export class Daemon {
         server.once('error', done);
         server.listen(path, () => {
           server.off('error', done);
+          writeFileSync(proofPath(), this.#proof, { mode: 0o600 });
           done(undefined);
         });
       });
@@ -151,15 +154,15 @@ export class Daemon {
     this.#vault.lock();
   }
 
-  async stop(removeSocket = true): Promise<void> {
+  async stop(hasSocket = true): Promise<void> {
     if (this.#stopping) return;
     this.#stopping = true;
-    this.#server?.close();
+    // Closing removes the socket, whoever's it is by now. So only the one that still has it closes.
+    if (hasSocket) this.#server?.close();
     await this.#lock().catch(() => {});
     for (const socket of this.#sockets) socket.destroySoon();
     this.#vault.close();
     rmSync(join(dataDir(), 'run'), { recursive: true, force: true });
-    if (removeSocket && platform() !== 'win32') rmSync(socketPath(), { force: true });
     setTimeout(() => process.exit(0), 100);
   }
 
@@ -176,6 +179,9 @@ export class Daemon {
     send(socket, { hello: VERSION });
     receive(socket, (raw) => {
       const message = raw as ToDaemon;
+      if ('prove' in message) {
+        return send(socket, { proof: proofFor(this.#proof, String(message.prove)) });
+      }
       if ('more' in message) return listeners.forEach((listener) => listener(message.more));
       if (started) return;
       started = true;

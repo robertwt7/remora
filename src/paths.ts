@@ -24,6 +24,8 @@ export function privateDir(path: string): string {
 
 export const vaultPath = () => join(dataDir(), 'vault.db');
 export const keyPath = () => join(dataDir(), 'vault.key');
+/** What a daemon proves itself with. New each time one starts. */
+export const proofPath = () => join(dataDir(), 'daemon.key');
 export const logPath = () => join(dataDir(), 'daemon.log');
 export const profileDir = (id: string) => join(dataDir(), 'browsers', id);
 export const shotDir = () => join(dataDir(), 'screenshots');

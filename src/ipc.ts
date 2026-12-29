@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { connect, type Socket } from 'node:net';
 import type { Problem } from './types.ts';
@@ -12,13 +13,19 @@ export type ToDaemon =
       label?: string;
       version: string;
     }
+  | { prove: string }
   | { more: Record<string, unknown> };
 
 export type FromDaemon =
   | { hello: string }
+  | { proof: string }
   | { event: Record<string, unknown> }
   | { result: unknown }
   | { error: { problem: Problem; message: string } };
+
+/** Only someone who can read the daemon's file knows the answer to a random question. */
+export const proofFor = (secret: string, question: string) =>
+  createHmac('sha256', secret).update(question).digest('hex');
 
 export function send(socket: Socket, message: ToDaemon | FromDaemon): void {
   if (socket.writable) socket.write(`${JSON.stringify(message)}\n`);

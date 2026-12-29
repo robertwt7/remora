@@ -12,7 +12,7 @@ An agent should be able to use your accounts without holding your keys, and shou
 ## How
 
 - **The vault** is one SQLite file. Every address, rule and credential in it is sealed with AES-256-GCM, and the name of the record is part of the seal, so one can't be swapped for another. The key is wrapped with your passphrase through scrypt (N = 2^17). Only the names of your connections, the record of what happened, and the hashes of agent tokens can be read without it.
-- **One background process** holds the open vault. Commands talk to it over a socket in a folder that only you can open. It locks after 12 hours without use, or with `remora lock`.
+- **One background process** holds the open vault. Commands talk to it over a socket in a folder that only you can open. On Windows it's a named pipe, and there the process has to prove itself before a command sends anything. It locks after 12 hours without use, or with `remora lock`.
 - **No command prints a credential.** There is no "show" and no "export", with or without the passphrase. If a service echoes a key in its answer to `remora call`, it is taken out.
 - **A key goes only to its own hosts**, over https, or to this computer. Redirects to another host aren't followed.
 - **Reading is allowed, changing asks.** Loosening a rule, saying yes, adding a host and removing a login take the passphrase, which an agent doesn't have. A yes for a click counts only for the page and the element you were shown.

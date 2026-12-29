@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
-import { closeSync, openSync, statSync, truncateSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { closeSync, openSync, readFileSync, statSync, truncateSync } from 'node:fs';
 import type { Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { call, openSocket, receive, send, type Call } from './ipc.ts';
-import { dataDir, logPath, privateDir, socketPath } from './paths.ts';
+import { call, openSocket, proofFor, receive, send, type Call } from './ipc.ts';
+import { dataDir, logPath, privateDir, proofPath, socketPath } from './paths.ts';
 import { RemoraError } from './types.ts';
 import { VERSION } from './version.ts';
 
@@ -48,33 +49,73 @@ async function reach(start: boolean): Promise<Socket | undefined> {
   throw new RemoraError('ERROR', `The background process didn't start. Its log: ${logPath()}`);
 }
 
+/** The next line that the daemon says. Whatever comes after it is left for the caller. */
+function hear<T>(socket: Socket): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    let text = '';
+    const end = (answer?: T) => {
+      clearTimeout(timer);
+      socket.off('readable', look);
+      socket.off('close', gone);
+      resolve(answer);
+    };
+    const gone = () => end();
+    const timer = setTimeout(gone, 5000);
+    const look = () => {
+      text += (socket.read() as Buffer | null)?.toString() ?? '';
+      const at = text.indexOf('\n');
+      if (at < 0) return void (text.length > 10_000 && end());
+      if (text.length > at + 1) socket.unshift(Buffer.from(text.slice(at + 1)));
+      try {
+        end(JSON.parse(text.slice(0, at)) as T);
+      } catch {
+        end();
+      }
+    };
+    socket.on('readable', look);
+    socket.once('close', gone);
+  });
+}
+
+/**
+ * On Windows, anyone on the computer can take the name of a pipe that isn't in use, and wait for a
+ * passphrase. The daemon's file can only be read by its owner, so knowing it tells the two apart.
+ */
+async function genuine(socket: Socket): Promise<boolean> {
+  const question = randomBytes(32).toString('hex');
+  send(socket, { prove: question });
+  const answer = await hear<{ proof?: string }>(socket);
+  try {
+    return answer?.proof === proofFor(readFileSync(proofPath(), 'utf8'), question);
+  } catch {
+    return false;
+  }
+}
+
 /** An older daemon can't be trusted to understand a newer command, so it's replaced. */
 async function current(start: boolean): Promise<Socket | undefined> {
+  let strange = false;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const socket = await reach(start);
     if (!socket) return undefined;
-    const version = await new Promise<string>((resolve) => {
-      const timer = setTimeout(() => resolve(''), 5000);
-      socket.once('readable', () => {
-        // The greeting is the first line. Everything after it is left for the caller.
-        const chunk = socket.read() as Buffer | null;
-        const text = chunk?.toString() ?? '';
-        const end = text.indexOf('\n');
-        if (end >= 0 && text.length > end + 1) socket.unshift(Buffer.from(text.slice(end + 1)));
-        clearTimeout(timer);
-        try {
-          resolve((JSON.parse(text.slice(0, end)) as { hello: string }).hello);
-        } catch {
-          resolve('');
-        }
-      });
-    });
-    if (version === VERSION) return socket;
-    send(socket, { cmd: 'stop', args: {}, version: VERSION });
-    receive(socket, () => {});
+    socket.on('error', () => {});
+    const greeting = await hear<{ hello?: string }>(socket);
+    if (greeting?.hello === VERSION) {
+      if (await genuine(socket)) return socket;
+      strange = true;
+      socket.destroy();
+    } else {
+      send(socket, { cmd: 'stop', args: {}, version: VERSION });
+      receive(socket, () => {});
+    }
     await sleep(500);
   }
-  throw new RemoraError('ERROR', 'An older Remora is still running. Run: remora stop');
+  throw new RemoraError(
+    'ERROR',
+    strange
+      ? "Another program answers in the place of Remora's background process. Nothing was sent to it."
+      : 'An older Remora is still running. Run: remora stop',
+  );
 }
 
 /** Which program is asking. Only a hint for the record: a token is what proves it. */

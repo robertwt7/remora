@@ -43,7 +43,7 @@ agent ── remora mcp ────────────┘                 
 
 - **CLI:** short-lived, holds nothing.
 - **Daemon:** one background process per person. The only one that opens the vault. It adds credentials on the way out.
-- **Socket:** in a folder only you can open. A named pipe on Windows.
+- **Socket:** in a folder only you can open. A named pipe on Windows, where anyone could take its name. So the daemon first proves that it can read a file only you can open.
 - **Vault:** see below.
 - **Fence:** a local proxy that the browser is started with. It knows which hosts a site needs, and refuses the rest.
 

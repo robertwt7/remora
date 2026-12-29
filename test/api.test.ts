@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 import test from 'node:test';
+import { socketPath } from '../src/paths.ts';
+import { VERSION } from '../src/version.ts';
 import { home, PASS, reply, site } from './helpers.ts';
 
 const KEY = 'sk-local-0123456789';
@@ -218,6 +221,27 @@ test('many at once, and a daemon that starts only once', async () => {
     Array.from({ length: 8 }, (_, i) => r.run(['call', 'acme', `/${i}`])),
   );
   all.forEach((one, i) => assert.equal(JSON.parse(one.out).url, `/${i}`));
+});
+
+test('a stranger in the place of the daemon gets nothing', async () => {
+  const r = await home();
+  await r.run(['stop']);
+  process.env.REMORA_HOME = r.env.REMORA_HOME;
+  let heard = '';
+  const stranger = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.write(`{"hello":"${VERSION}"}\n`);
+    socket.on('data', (chunk) => {
+      heard += chunk;
+      socket.write(`{"proof":"${'0'.repeat(64)}"}\n`);
+    });
+  });
+  await new Promise<void>((done) => stranger.listen(socketPath(), done));
+  const { code, err } = await r.person(['unlock']);
+  stranger.close();
+  assert.equal(code, 1);
+  assert.match(err, /Another program answers/);
+  assert.match(heard, /^(\{"prove":"\w{64}"\}\n)+$/);
 });
 
 test('mistakes are explained', async () => {
