@@ -1,20 +1,21 @@
 # Remora
 
-A command, `remora`, that signs in once to APIs, MCP servers and websites, so that any AI agent on the computer can use them without seeing the key. On npm it is `remora-cli`. `README.md` says how to use it.
+A command, `remora`, that signs in once to APIs, MCP servers and websites, so that any AI agent on the computer can use them without seeing the key. On npm it is `@sharkware/remora`. `README.md` says how to use it.
 
 `skill/SKILL.md` is part of the product: it teaches other people's agents to use Remora. This file is for working on the code.
 
 ## Decided
 
-| Question                 | Answer                                                                                                     |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Who it's for             | Everyone with an AI agent on their own computer. One person per vault                                      |
-| Language                 | TypeScript everywhere, scripts and tests too. Node runs the source by removing the types, without building |
-| Storage                  | One SQLite file, through the module built into Node. Nothing to install or compile                         |
-| Browser                  | The Chrome, Edge, Brave or Chromium that is already there, never patched or disguised                      |
-| Its web page             | sharkware.dev/remora, in the repository `../sharkware`, under `apps/web/app/remora`                        |
-| License                  | Apache 2.0                                                                                                 |
-| Later, if the owner asks | A web app for people's logins, on Postgres. Nothing mentions it until then                                 |
+| Question                 | Answer                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Who it's for             | Everyone with an AI agent on their own computer. One person per vault                                        |
+| Language                 | TypeScript everywhere, scripts and tests too. Node runs the source by removing the types, without building   |
+| Storage                  | One SQLite file, through the module built into Node. Nothing to install or compile                           |
+| Browser                  | The Chrome, Edge, Brave or Chromium that is already there, never patched or disguised                        |
+| Its web page             | sharkware.dev/remora, in the repository `../sharkware`, under `apps/web/app/remora`                          |
+| Name on npm              | `@sharkware/remora`. npm refuses `remora-cli`, as too close to `remark-cli`, and `remora` is somebody else's |
+| License                  | Apache 2.0                                                                                                   |
+| Later, if the owner asks | A web app for people's logins, on Postgres. Nothing mentions it until then                                   |
 
 ## Rules that must hold
 

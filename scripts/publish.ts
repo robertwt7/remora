@@ -27,5 +27,7 @@ try {
 }
 show('make', 'pack');
 // npm can't take a version back and use its number again.
-show('npm', 'publish', `./remora-cli-${VERSION}.tgz`, '--access', 'public');
-console.log(`\nremora-cli ${VERSION} is on npm: https://www.npmjs.com/package/remora-cli`);
+show('npm', 'publish', `./remora-${VERSION}.tgz`, '--access', 'public');
+console.log(
+  `\n@sharkware/remora ${VERSION} is on npm: https://www.npmjs.com/package/@sharkware/remora`,
+);

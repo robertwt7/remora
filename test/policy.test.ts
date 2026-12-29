@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CATALOG } from '../src/catalog.ts';
 import { decide, describeRequest, graphqlReads, matches } from '../src/policy.ts';
@@ -92,6 +93,18 @@ test('Slack changes things through GET, so only its listed calls read', () => {
   assert.ok(reads('/api/conversations.history'));
   assert.ok(!reads('/api/chat.postMessage'));
   assert.ok(!reads('/api/chat.postMessage%2F.list'));
+});
+
+test('the README names every app, under what agents use of it', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const names = (row: string) =>
+    new RegExp(`^\\| ${row} +\\| (.+?) +\\|$`, 'm').exec(readme)![1]!.split(', ');
+  const usual = (kind: string) =>
+    Object.values(CATALOG)
+      .filter((entry) => (entry.prefer ?? (entry.api ? 'api' : 'mcp')) === kind)
+      .map((entry) => entry.label.replace(/ bot$| \(.*/, ''));
+  assert.deepEqual(names('Its API'), usual('api'));
+  assert.deepEqual(names('Its MCP server'), usual('mcp'));
 });
 
 test('the catalog is sound', () => {

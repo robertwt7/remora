@@ -355,6 +355,13 @@ async function login(raw: string[]): Promise<void> {
     const id = known === what.toLowerCase() && kind !== usual ? `${known}-${kind}` : known;
     service = { id, kind, label: entry.label, [kind]: config };
     method = kind === 'mcp' ? (entry.mcp!.auth ? 'key' : 'browser') : 'key';
+    const other = kind === 'mcp' ? 'api' : 'mcp';
+    say(
+      `${entry.label}: your agents will use its ${THING[kind]}.` +
+        (entry[other]
+          ? ` For its ${THING[other]} instead: remora login ${what.toLowerCase()} --${other}`
+          : ''),
+    );
     if (kind === 'api' && (values.oauth || values['client-id'] || !entry.keyPage)) {
       if (entry.oauth) method = values.device ? 'device' : 'oauth';
     }
@@ -1124,17 +1131,34 @@ async function doctor(): Promise<void> {
   out(table(rows));
 }
 
-const list = () =>
+const THING = { api: 'API', mcp: 'MCP server' };
+
+function list(): void {
   out(
     table([
-      ['NAME', 'SERVICE', 'KINDS'],
-      ...Object.entries(CATALOG).map(([id, one]) => [
-        id,
-        one.label,
-        [one.api && 'api', one.mcp && 'mcp', one.oauth && 'oauth'].filter(Boolean).join(', '),
-      ]),
+      ['NAME', 'AGENTS USE', 'YOU SIGN IN WITH', 'OR', 'APP'],
+      ...Object.entries(CATALOG).map(([id, one]) => {
+        const usual = one.prefer ?? (one.api ? 'api' : 'mcp');
+        const other = usual === 'api' ? 'mcp' : 'api';
+        const page = usual === 'mcp' && !one.mcp!.auth;
+        const own = usual === 'api' && one.oauth && !one.keyPage;
+        return [
+          id,
+          `its ${THING[usual]}`,
+          page ? 'its sign-in page' : own ? 'an OAuth client you make' : 'a key',
+          one[other] ? `--${other}` : '',
+          one.label,
+        ];
+      }),
     ]),
   );
+  out(`
+These are the names Remora knows the address of: remora login github
+Anything else, by its address:
+  A website      remora login example.com
+  An API         remora login acme --api https://api.acme.com
+  An MCP server  remora login acme --mcp https://mcp.acme.com/mcp`);
+}
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
   setup: async (args) => {

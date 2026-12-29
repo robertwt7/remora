@@ -1,6 +1,6 @@
 # Services
 
-`remora list` shows the services Remora knows. For any other, give the address yourself.
+`remora list` shows the services Remora knows by name, and whether your agents get the API or the MCP server of each. For any other, give the address yourself.
 
 ## A key
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { VERSION } from '../src/version.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const file = join(root, `remora-cli-${VERSION}.tgz`);
+const file = join(root, `remora-${VERSION}.tgz`);
 execFileSync('corepack', ['yarn', 'pack', '--out', file], { cwd: root, stdio: 'inherit' });
 
 const dir = mkdtempSync(join(tmpdir(), 'rem-'));

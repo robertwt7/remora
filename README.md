@@ -5,18 +5,41 @@
 **One login for your AI agents.** Sign in once to an API, an MCP server or a website. Your agents use the connection and never see the key.
 
 ```sh
-npm install -g remora-cli
+npm install -g @sharkware/remora
 ```
 
 ```sh
-remora login github        # a key, kept in an encrypted vault
-remora login linear        # an MCP server, through its sign-in page
+remora login github        # GitHub's API, with a key
+remora login linear        # Linear's MCP server, through its sign-in page
 remora login example.com   # a website, in a browser window
 
 remora skill install       # tells Claude Code, Codex and Cursor how to use it
 ```
 
 Then ask your agent for something that needs one of them.
+
+## What you can sign in to
+
+**An app it knows by name.** `github` and `linear` are names from a list inside Remora, with the address of each app and how it wants the key. Your agents don't use the app's website. They use one of these:
+
+- **Its API**, which is what an app offers to programs. You make a key on the app's site, and Remora shows you where.
+- **Its MCP server**, which is what an app offers to AI agents. You agree on its sign-in page, and there is no key to copy.
+
+| Your agents use | Apps                                                                                                                                                                                                                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Its API         | Airtable, Anthropic, Asana, Brave Search, CircleCI, Cloudflare, DigitalOcean, Discord, ElevenLabs, Exa, Figma, Gemini, GitHub, GitLab, Google, Groq, HubSpot, Hugging Face, Intercom, Mistral, Neon, Netlify, OpenAI, OpenRouter, Render, Replicate, Resend, Slack, Stripe, Supabase, Tavily, Todoist, Twilio, Vercel |
+| Its MCP server  | Canva, Linear, monday.com, Notion, PayPal, PostHog, Sentry, Webflow                                                                                                                                                                                                                                                   |
+
+Some have both, and `--api` or `--mcp` chooses. `remora list` shows which. Google is the only one that needs [an OAuth client you make yourself](docs/SERVICES.md#a-sign-in-page).
+
+**Any other API or MCP server**, if you give its address:
+
+```sh
+remora login acme --api https://api.acme.com
+remora login acme --mcp https://mcp.acme.com/mcp
+```
+
+**A website**, by its address. You sign in as you always do, and your agents read and click in that browser. Not every site works this way: some stop programs, and some forbid them. Remora warns you about the ones it knows. When an app has an API or an MCP server, that works better than its website.
 
 ## What an agent does with it
 

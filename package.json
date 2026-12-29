@@ -1,12 +1,10 @@
 {
-  "name": "remora-cli",
+  "name": "@sharkware/remora",
   "version": "0.1.0",
   "description": "One login for your AI agents. Sign in once to APIs, MCP servers and websites; agents use the connection and never see the key.",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": {
-    "remora": "dist/cli.js"
-  },
+  "bin": "dist/cli.js",
   "files": [
     "dist",
     "skill",

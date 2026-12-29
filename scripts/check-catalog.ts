@@ -1,5 +1,7 @@
 // Asks every service in the catalog with a key that can't work. A good entry says 401 or 403:
-// the address exists and reads the credential from where we put it. Run by hand; it needs the web.
+// the address exists and reads the credential from where we put it. An MCP server with a sign-in
+// page has to let a program it has never seen register. Run by hand; it needs the web.
+import { discoverOAuthServerInfo } from '@modelcontextprotocol/client';
 import { CATALOG } from '../src/catalog.ts';
 import { addAuth } from '../src/http.ts';
 
@@ -23,6 +25,17 @@ const rows = await Promise.all(
             [401, 403].includes(reply.status) || /invalid_auth|API key not valid/.test(text);
           return `${good ? 'ok   ' : 'LOOK '} api ${id} ${reply.status} ${good ? '' : text}`;
         })().catch((error: Error) => `LOOK  api ${id} ${error.message}`),
+      );
+    }
+    if (entry.mcp?.url && !entry.mcp.auth) {
+      jobs.push(
+        discoverOAuthServerInfo(entry.mcp.url)
+          .then(({ authorizationServerMetadata: page }) =>
+            page?.registration_endpoint
+              ? `ok    mcp ${id}`
+              : `LOOK  mcp ${id} ${page ? 'new programs cannot register' : 'no sign-in page'}`,
+          )
+          .catch((error: Error) => `LOOK  mcp ${id} ${error.message}`),
       );
     }
     if (entry.keyPage) {

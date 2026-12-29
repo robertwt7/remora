@@ -48,6 +48,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sharkware/remora@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "@sharkware/remora@workspace:."
+  dependencies:
+    "@modelcontextprotocol/client": "npm:^2.6.0"
+    "@modelcontextprotocol/server": "npm:^2.6.0"
+    "@types/cross-spawn": "npm:^6.0.6"
+    "@types/node": "npm:^22"
+    cross-spawn: "npm:^7.0.5"
+    playwright-core: "npm:^1.66.1"
+    prettier: "npm:^3.10.3"
+    typescript: "npm:5.9.3"
+    undici: "npm:^7.30.0"
+  bin:
+    remora: dist/cli.js
+  languageName: unknown
+  linkType: soft
+
 "@types/cross-spawn@npm:^6.0.6":
   version: 6.0.6
   resolution: "@types/cross-spawn@npm:6.0.6"
@@ -147,24 +165,6 @@ __metadata:
   checksum: 10c0/28437b5b3df06d93413e9e058a831896d1489eb685007ce88305a859127ec756ca59d7a50869b4165b01b7f0d18c334d24976848c2f1a63259b2b94db83fa471
   languageName: node
   linkType: hard
-
-"remora-cli@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "remora-cli@workspace:."
-  dependencies:
-    "@modelcontextprotocol/client": "npm:^2.6.0"
-    "@modelcontextprotocol/server": "npm:^2.6.0"
-    "@types/cross-spawn": "npm:^6.0.6"
-    "@types/node": "npm:^22"
-    cross-spawn: "npm:^7.0.5"
-    playwright-core: "npm:^1.66.1"
-    prettier: "npm:^3.10.3"
-    typescript: "npm:5.9.3"
-    undici: "npm:^7.30.0"
-  bin:
-    remora: dist/cli.js
-  languageName: unknown
-  linkType: soft
 
 "shebang-command@npm:^2.0.0":
   version: 2.0.0

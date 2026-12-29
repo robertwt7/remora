@@ -2,9 +2,9 @@ const OVERVIEW = `Remora: one login for your AI agents.
 Sign in once. Agents use the connection and never see the key.
 
 Sign in
-  login <what>         An app from the list, a website, or an address of your own
+  login <what>         An app from "remora list", a website, or an address of your own
   logout <name>        Forget a login
-  list                 Apps that Remora knows
+  list                 The apps it knows by name, and what agents get of each
   status [name]        Your connections, and whether they still work
   check <name>         Try one now
 
@@ -52,7 +52,8 @@ Makes the vault. "remora login" does it for you the first time.
   remora login files --command "npx -y some-mcp-server" --env ITS_KEY
 
   --as <name>         Another name, for a second account
-  --api, --mcp        Choose, when an app has both
+  --api, --mcp        Choose, when an app has both. An API is what an app offers to
+                      programs, and an MCP server is what it offers to AI agents
   --oauth, --device   Sign in with an OAuth client of your own (--client-id, --scope)
   --token-stdin       Read the key from standard input
   --read, --write     allow, ask or never. Without them: read allow, write ask
