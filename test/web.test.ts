@@ -99,8 +99,11 @@ async function login(r: Home, server: Site, id: string): Promise<{ code: number;
     if (event.window) opened();
   });
   await Promise.race([window, result]);
-  // Nothing can look into this window, so give it time to be there.
-  await new Promise((done) => setTimeout(done, 4000));
+  // Nothing can look into this window, but the site knows when it got its page.
+  while (!server.seen.some(({ url }) => url === '/favicon.ico')) {
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await new Promise((done) => setTimeout(done, 1000));
   more({ finish: true });
   try {
     const { state } = (await result) as { state: string };
