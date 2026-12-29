@@ -13,9 +13,14 @@ const rows = await Promise.all(
           const url = new URL(api.check ?? '/', api.base);
           const headers = new Headers({ 'user-agent': 'remora-check', ...api.headers });
           addAuth(api.auth, { token: 'not-a-real-key', user: 'nobody' }, headers, url);
-          const reply = await fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+          const reply = await fetch(url, {
+            headers,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(20_000),
+          });
           const text = (await reply.text()).replace(/\s+/g, ' ').slice(0, 90);
-          const good = [401, 403].includes(reply.status) || /invalid_auth|API key not valid/.test(text);
+          const good =
+            [401, 403].includes(reply.status) || /invalid_auth|API key not valid/.test(text);
           return `${good ? 'ok   ' : 'LOOK '} api ${id} ${reply.status} ${good ? '' : text}`;
         })().catch((error: Error) => `LOOK  api ${id} ${error.message}`),
       );

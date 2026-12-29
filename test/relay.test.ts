@@ -126,6 +126,23 @@ test('the key is added on the way out, and rules hold', async () => {
   assert.equal(asked.length, count + 1);
 });
 
+test('git asks without a password first, and still gets through', async () => {
+  const { relay, got, port, base } = await rig();
+  const ca = join(dir, `${relay.port}.pem`);
+  await exec('git', ['ls-remote', `${base}/me/site.git`], {
+    env: {
+      PATH: process.env.PATH,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_SSL_CAINFO: ca,
+      HTTPS_PROXY: `http://remora:${relay.token}@127.0.0.1:${relay.port}`,
+      NO_PROXY: '',
+    },
+  }).catch(() => {}); // The pretend service isn't a git server.
+  assert.equal(got[0]?.url, '/me/site.git/info/refs?service=git-upload-pack', String(port));
+  assert.equal(got[0]?.auth, 'Bearer the-real-key');
+});
+
 test('nobody gets in without the token, or out to another host', async () => {
   const { curl, base, got, relay } = await rig();
   await assert.rejects(curl([`${base}/`], 'wrong'), /407/);

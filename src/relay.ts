@@ -215,7 +215,7 @@ export async function startRelay(
     keep(socket);
     if (!allowed(request)) {
       socket.end(
-        'HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="remora"\r\ncontent-length: 0\r\n\r\n',
+        'HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="remora"\r\nconnection: close\r\ncontent-length: 0\r\n\r\n',
       );
       return;
     }
