@@ -73,7 +73,7 @@ Each can be `allow`, `ask` or `never`. An exception is a pattern: `remora rule g
 
 **What counts as reading.** API: `GET` and `HEAD`. GraphQL is read by looking for a mutation. Services that change things through `GET` list their reading calls instead. MCP: a tool whose server marks it read-only. Web: opening, following a link, reading. Anything unsure is a write.
 
-**Asking.** The request waits in the daemon with everything it will do. You answer in `remora approve`: yes, no, or yes for 15 minutes. The agent gets `WAITING` with a number, and `remora wait <number>` brings the result. What you approve is exactly what is sent.
+**Asking.** The request waits in the daemon with everything it will do. You answer in `remora approve`: yes, no, or yes for 15 minutes. The agent gets `WAITING` with a number, and `remora wait <number>` brings the result. What you approve is exactly what is sent. On a website, a yes counts only for the element and the page you were shown: if the page changed while you decided, nothing is done.
 
 **Who may answer.** Anything that loosens a rule needs the passphrase, because the agent doesn't know it.
 
@@ -87,13 +87,16 @@ An agent may have a name and a token of its own: `remora agents add ci --only gi
 - Signing in happens in a window with no automation attached.
 - One profile per site, so a page that tricks the agent reaches one login.
 - The fence learns which hosts a site loads while you sign in. The agent may only go to the site itself.
-- Page text is handed over marked as coming from a stranger.
+- Page text is handed over marked as coming from a stranger. What is typed into a password or card field is left out.
+- While a person has the window, the agent can't use it.
 - A visible window unless you say otherwise. A site that shows a check returns `BLOCKED`, and the window is yours.
 - Known rules about automation are shown when you sign in.
 
 ## The look
 
-Deep sea at night: ink blue, foam white, and one signal colour, the yellow-green of a deep-sea lamp. The remora itself: a slim fish with the ridged plate on its head that holds on. The plate doubles as a barcode and as a key's teeth.
+Deep sea at night: ink blue, foam white, and one signal colour, the yellow-green of a deep-sea lamp. The remora itself: a slim fish with the ridged plate on its head that holds on. The plate doubles as a barcode and as a key's teeth. `scripts/draw-logo.ts` draws it into `brand/`: the whole fish, and only the head for small sizes.
+
+The page at sharkware.dev/remora is in the Sharkware repository. There the signal colour is only ever the key, and the plate that holds on.
 
 ## Later, not now
 
