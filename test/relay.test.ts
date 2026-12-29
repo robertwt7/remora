@@ -10,6 +10,7 @@ import test, { after } from 'node:test';
 import { connect as connectTls } from 'node:tls';
 import { promisify } from 'node:util';
 import { Authority } from '../src/certificate.ts';
+import { gitOnWindows } from '../src/git.ts';
 import { startRelay, type RelayHooks } from '../src/relay.ts';
 import { RemoraError, type Service } from '../src/types.ts';
 import { home, reply, site } from './helpers.ts';
@@ -129,9 +130,10 @@ test('the key is added on the way out, and rules hold', async () => {
 });
 
 test('git asks without a password first, and still gets through', async () => {
-  const { relay, got, port, base } = await rig();
+  const { relay, got, base } = await rig();
   const ca = join(dir, `${relay.port}.pem`);
-  await exec('git', ['ls-remote', `${base}/me/site.git`], {
+  // The pretend service isn't a git server, so git always ends with a complaint.
+  const said = await exec('git', ['ls-remote', `${base}/me/site.git`], {
     env: {
       PATH: process.env.PATH,
       GIT_CONFIG_GLOBAL: '/dev/null',
@@ -139,9 +141,10 @@ test('git asks without a password first, and still gets through', async () => {
       GIT_SSL_CAINFO: ca,
       HTTPS_PROXY: `http://remora:${relay.token}@127.0.0.1:${relay.port}`,
       NO_PROXY: '',
+      ...gitOnWindows({}),
     },
-  }).catch(() => {}); // The pretend service isn't a git server.
-  assert.equal(got[0]?.url, '/me/site.git/info/refs?service=git-upload-pack', String(port));
+  }).catch((error: Error) => error.message);
+  assert.equal(got[0]?.url, '/me/site.git/info/refs?service=git-upload-pack', String(said));
   assert.equal(got[0]?.auth, 'Bearer the-real-key');
 });
 

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { CATALOG, siteNote, type CatalogEntry, type OAuthEntry } from './catalog.ts';
 import { ask, start, stopDaemon } from './client.ts';
+import { gitOnWindows } from './git.ts';
 import { help, HELP } from './help.ts';
 import {
   everything,
@@ -889,7 +890,7 @@ async function run(args: string[]): Promise<void> {
   delete inherited.REMORA_AGENT_TOKEN;
   const child = spawn(command[0]!, command.slice(1), {
     stdio: 'inherit',
-    env: { ...inherited, ...extra },
+    env: { ...inherited, ...extra, ...gitOnWindows(inherited) },
   });
   relay.result.catch(() => {});
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
