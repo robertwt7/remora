@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer as createProxy, request } from 'node:http';
 import { createServer } from 'node:https';
 import { connect, type AddressInfo, type Socket } from 'node:net';
@@ -48,6 +48,17 @@ async function company() {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
 
+  /** What happened when, to read when something fails. */
+  const story: string[] = [];
+  const began = Date.now();
+  const tell = (what: string) => void story.push(`${Date.now() - began} ${what}`);
+  server.on('tlsClientError', (error) => tell(`service: no encryption: ${error.message}`));
+  server.on('clientError', (error) => tell(`service: bad request: ${error.message}`));
+  server.on('secureConnection', (socket) => {
+    tell('service: connected');
+    socket.once('end', () => tell('service: the other side ended'));
+    socket.once('close', () => tell('service: closed'));
+  });
   const asked: string[] = [];
   const sockets = new Set<Socket>();
   const password = `Basic ${Buffer.from('sam:p@ss').toString('base64')}`;
@@ -62,12 +73,14 @@ async function company() {
       return void socket.end('HTTP/1.1 407 Who are you\r\ncontent-length: 0\r\n\r\n');
     }
     asked.push(request.url!);
+    tell(`proxy: ${request.url}`);
+    socket.once('close', () => tell('proxy: closed'));
     const inside = connect(port, '127.0.0.1', () => {
       socket.write('HTTP/1.1 200 OK\r\n\r\n');
       inside.pipe(socket).pipe(inside);
     });
     inside.on('error', (error) => {
-      asked.push(`${request.url} ended with ${error.message}`);
+      tell(`proxy: ended with ${error.message}`);
       socket.destroy();
     });
   });
@@ -80,7 +93,7 @@ async function company() {
     sockets.forEach((socket) => socket.destroy());
   });
   const at = `127.0.0.1:${(proxy.address() as AddressInfo).port}`;
-  return { cert: authority.cert, got, asked, at };
+  return { cert: authority.cert, got, asked, at, story };
 }
 
 test('everything goes through a company proxy', async () => {
@@ -98,7 +111,9 @@ test('everything goes through a company proxy', async () => {
 
   await r.run(['stop']);
   settings.HTTPS_PROXY = `http://sam:p%40ss@${inside.at}`;
+  settings.NODE_DEBUG = 'http,https,net,tls'; // For the background process, which starts here.
   const yes = await r.run(['call', 'acme', '/things']);
+  delete settings.NODE_DEBUG;
   assert.match(yes.out, /from inside/, yes.err);
   assert.deepEqual(inside.got.at(-1), { url: '/things', auth: 'Bearer the-real-key' });
   assert.equal(inside.asked.at(-1), 'api.company.test:443');
@@ -115,8 +130,13 @@ test('everything goes through a company proxy', async () => {
   const script = `const { execFileSync } = require('child_process');
     process.stdout.write(execFileSync('curl', ['-sS', ...${JSON.stringify(windows)}, '--cacert',
       process.env.CURL_CA_BUNDLE, 'https://api.company.test/ran']))`;
+  const log = join(settings.REMORA_HOME!, 'daemon.log');
+  const before = readFileSync(log).length;
   const ran = await r.run(['run', '--', process.execPath, '-e', script]);
-  assert.match(ran.out, /from inside/, `${ran.out}${ran.err}${inside.asked.join('\n')}`);
+  if (!ran.out.includes('from inside')) {
+    const heard = readFileSync(log).subarray(before).toString();
+    assert.fail(`${ran.out}${ran.err}\n${inside.story.slice(-12).join('\n')}\n${heard}`);
+  }
   assert.deepEqual(inside.got.at(-1), { url: '/ran', auth: 'Bearer the-real-key' });
   const files =
     "for (const n of ['CURL_CA_BUNDLE', 'NODE_EXTRA_CA_CERTS']) console.log(fs.readFileSync(process.env[n], 'utf8'))";
