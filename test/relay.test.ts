@@ -84,6 +84,8 @@ async function rig(host = 'localhost') {
   const curl = (args: string[], token = relay.token) =>
     exec('curl', [
       '-sS',
+      // The curl of Windows wants to look up whether a certificate was taken back.
+      ...(process.platform === 'win32' ? ['--ssl-no-revoke'] : []),
       '--max-time',
       '10',
       '--noproxy',
@@ -192,17 +194,23 @@ test('remora run, with a real program', async () => {
   await r.run(['login', 'acme', '--api', server.url, '--env', 'ACME_KEY', '--token-stdin'], {
     input: 'sk-local-0123456789\n',
   });
-  const run = (command: string) => r.start(['run', '--', 'sh', '-c', command]);
-  const seen = await run('echo $ACME_KEY; env').done;
+  const run = (...command: string[]) => r.start(['run', '--', ...command]);
+  const script =
+    'console.log(process.env.ACME_KEY, JSON.stringify(process.env)); process.exitCode = 7';
+  const seen = await run(process.execPath, '-e', script).done;
   assert.match(seen.out, /^held-by-remora/);
   assert.ok(!seen.out.includes('sk-local'));
-  const get = await run(`curl -sS http://127.0.0.1:${port}/a; exit 7`).done;
+  assert.equal(seen.code, 7, 'the exit code is the one of the program');
+  const get = await run('curl', '-sS', `http://127.0.0.1:${port}/a`).done;
   assert.match(get.out, /"ok":true/);
-  assert.equal(get.code, 7, 'the exit code is the one of the program');
-  const post = run(`curl -sS -d x=1 http://127.0.0.1:${port}/b`);
+  const post = run('curl', '-sS', '-d', 'x=1', `http://127.0.0.1:${port}/b`);
   await post.saw('waiting for a person');
   await r.person(['approve', '1', '--yes']);
   assert.match((await post.done).out, /"ok":true,"method":"POST"/);
+  if (process.platform === 'win32') {
+    const npm = await run('npm', '--version').done;
+    assert.match(npm.out, /^\d+\./, 'npm is a script there, and starts all the same');
+  }
   const nothing = await r.run(['run', '--', 'no-such-program']);
   assert.match(nothing.err, /There is no command/);
 });

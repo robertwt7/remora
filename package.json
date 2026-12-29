@@ -47,9 +47,11 @@
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/server": "^2.6.0",
+    "cross-spawn": "^7.0.5",
     "playwright-core": "^1.66.1"
   },
   "devDependencies": {
+    "@types/cross-spawn": "^6.0.6",
     "@types/node": "^22",
     "prettier": "^3.10.3",
     "typescript": "5.9.3"

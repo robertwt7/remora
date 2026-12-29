@@ -19,7 +19,7 @@ import { DEFAULT_PERMISSIONS, RemoraError } from './types.ts';
 import type { Agent, Decision, Permissions, Service, Settings } from './types.ts';
 import { Vault } from './vault.ts';
 import { VERSION } from './version.ts';
-import { Browsers } from './web.ts';
+import { Browsers, GAVE_UP, SAVE_MS } from './web.ts';
 
 type Args = Record<string, unknown>;
 
@@ -802,8 +802,12 @@ export class Daemon {
         web.headless = old.web.headless;
       }
       const finish = new AbortController();
-      context.onMore((more) => more.finish && finish.abort());
-      context.gone.addEventListener('abort', () => finish.abort(), { once: true });
+      context.onMore((more) => {
+        if (!more.finish || finish.signal.aborted) return;
+        if (SAVE_MS > 0) context.event({ saving: true });
+        finish.abort();
+      });
+      context.gone.addEventListener('abort', () => finish.abort(GAVE_UP), { once: true });
       const loads = await this.#browsers.run(id, async () => {
         context.event({ window: true });
         return this.#browsers.signIn(service, finish.signal);

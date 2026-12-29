@@ -3,8 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { chromium } from 'playwright-core';
 import { findChrome, hasDisplay } from '../src/chrome.ts';
+import { ask, start } from '../src/client.ts';
 import { home, site, type Home, type Site } from './helpers.ts';
 
 const skip = findChrome() && hasDisplay() ? false : 'needs a browser and a screen';
@@ -16,7 +16,8 @@ async function shop() {
     response.setHeader('access-control-allow-origin', '*');
     response.end('got it');
   });
-  const state = { check: false, posted: [] as string[] };
+  /** With `enter`, the site lets the next one in, as if they had just typed their password. */
+  const state = { check: false, enter: false, posted: [] as string[] };
   const server = await site((request, response) => {
     const sid = /sid=(\w+)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
     const page = (title: string, body: string, status = 200) => {
@@ -24,7 +25,8 @@ async function shop() {
       response.end(`<!doctype html><title>${title}</title><body>${body}</body>`);
     };
     if (state.check) return page('Just a moment...', 'Checking your browser', 403);
-    if (request.url === '/login' && request.method === 'POST') {
+    if (state.enter && !sessions.has(sid)) {
+      state.enter = false;
       const id = randomBytes(8).toString('hex');
       sessions.add(id);
       // Ends with the browser, as many logins do.
@@ -84,45 +86,27 @@ async function shop() {
 }
 
 /**
- * Signs in as a person would. The window has no way in for a program, which is the point, so the
- * test signs in through a second, equal browser on the same profile before it.
+ * Signs in through the window, and ends it the way pressing Enter in a terminal does. The window
+ * has no way in for a program, which is the point, so it's the site that lets it in.
  */
-async function signIn(r: Home, server: Site): Promise<void> {
-  const profile = join(r.dir, 'r', 'browsers', 'shop');
-  const context = await chromium.launchPersistentContext(profile, {
-    executablePath: findChrome()!,
-    headless: true,
-    args: ['--restore-last-session'],
+async function login(r: Home, server: Site, id: string): Promise<{ code: number; err: string }> {
+  process.env.REMORA_HOME = r.env.REMORA_HOME;
+  const web = { start: `${server.url}/`, hosts: ['127.0.0.1'], loads: [], headless: true };
+  const service = { id, kind: 'web', label: id, web };
+  let opened = () => {};
+  const window = new Promise<void>((done) => (opened = done));
+  const { result, more, close } = await start('login', { service, method: 'web' }, (event) => {
+    if (event.window) opened();
   });
-  const page = await context.newPage();
-  await page.goto(`${server.url}/login`);
-  await page.fill('[name=user]', 'sam');
-  await page.fill('[name=pass]', 'fish');
-  await page.click('button');
-  await page.waitForSelector('h1');
-  await context.close();
-}
-
-const login = async (r: Home, server: Site) => {
-  const started = r.start(['login', server.url, '--as', 'shop', '--headless']);
-  await started.saw('A browser window is opening');
-  // Give the window time to be there, then close it the way "press Enter" does.
-  await new Promise((done) => setTimeout(done, 2500));
-  const pid = (await chromePid(r))!;
-  process.kill(pid, 'SIGTERM');
-  return started.done;
-};
-
-async function chromePid(r: Home): Promise<number | undefined> {
-  const { readlinkSync } = await import('node:fs');
+  await Promise.race([window, result]);
+  // Nothing can look into this window, so give it time to be there.
+  await new Promise((done) => setTimeout(done, 4000));
+  more({ finish: true });
   try {
-    return Number(
-      readlinkSync(join(r.dir, 'r', 'browsers', 'shop', 'SingletonLock'))
-        .split('-')
-        .at(-1),
-    );
-  } catch {
-    return undefined;
+    const { state } = (await result) as { state: string };
+    return { code: state === 'needs_login' ? 4 : 0, err: state };
+  } finally {
+    close();
   }
 }
 
@@ -131,22 +115,22 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
   let ref = (outline: string, what: RegExp) =>
     /\[ref=(\w+)\]/.exec(outline.split('\n').find((l) => what.test(l)) ?? '')?.[1] ?? '';
 
-  await t.test('a window that was closed without signing in', async () => {
-    const done = await login(r, server);
-    assert.equal(done.code, 4, done.err);
-    assert.match(done.err, /still shows its sign-in page/);
-    await r.run(['web', 'close', 'shop']);
-  });
-
-  await t.test('signed in, and it stays that way after closing', async () => {
-    await signIn(r, server);
-    const done = await login(r, server);
+  await t.test('signing in, or not, and it stays that way after closing', async () => {
+    const other = await shop();
+    state.enter = true;
+    const [not, done] = await Promise.all([
+      login(r, other.server, 'other'),
+      login(r, server, 'shop'),
+    ]);
+    assert.equal(not.code, 4, not.err);
+    assert.equal(state.enter, false);
     assert.equal(done.code, 0, done.err);
     const open = await r.run(['web', 'open', 'shop']);
     assert.equal(open.code, 0, open.err);
     assert.match(open.out, /^OK http:\/\/127\.0\.0\.1:\d+\/\nTitle: My shop/);
     await r.run(['web', 'close', 'shop']);
     assert.equal((await r.run(['web', 'open', 'shop'])).code, 0);
+    await r.person(['logout', 'other']);
   });
 
   await t.test('reading', async () => {
@@ -247,10 +231,9 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
     const meanwhile = await r.run(['web', 'open', 'shop']);
     assert.equal(meanwhile.code, 6, 'the window belongs to the person now');
     const id = /#(\d+)/.exec(list)![1]!;
-    state.check = false;
     assert.equal((await r.run(['done', 'shop'])).code, 0);
-    // The page still shows the check until it's loaded again.
-    assert.equal((await r.run(['wait', id])).code, 7);
+    assert.equal((await r.run(['wait', id])).code, 7, 'the check is still there');
+    state.check = false;
     assert.equal((await r.run(['web', 'open', 'shop'])).code, 0);
   });
 
@@ -268,24 +251,12 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
         readFileSync(join(r.dir, 'r', 'browsers', 'shop', 'remora.json'), 'utf8'),
       )![1],
     );
-    const daemon = (
-      await (await import('node:child_process')).execFileSync('pgrep', ['-f', 'cli.ts daemon'])
-    )
-      .toString()
-      .trim()
-      .split('\n')
-      .map(Number);
-    const mine = daemon.find((one) =>
-      readFileSync(`/proc/${one}/environ`, 'utf8').includes(r.dir),
-    )!;
+    const { pid: mine } = await ask<{ pid: number }>('ping');
     process.kill(mine, 'SIGKILL');
     await r.person(['unlock']);
-    await signOutAndIn();
+    await r.run(['web', 'open', 'shop']);
     assert.throws(() => process.kill(pid, 0), 'the old browser is gone');
   });
-  async function signOutAndIn() {
-    await r.run(['web', 'open', 'shop']);
-  }
 
   await t.test('logging out removes the profile', async () => {
     await r.person(['logout', 'shop']);

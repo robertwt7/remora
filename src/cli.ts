@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import spawn from 'cross-spawn';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { constants, homedir } from 'node:os';
 import { join } from 'node:path';
@@ -220,6 +220,13 @@ function bareFlags(args: string[]): { args: string[]; bare: Set<string> } {
   return { args: rest, bare };
 }
 
+/** Splits a command at its spaces, except inside quotes. A backslash is only a backslash. */
+function words(command: string): string[] {
+  return [...command.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g)].map(([word]) =>
+    word.replace(/"([^"]*)"|'([^']*)'/g, '$1$2'),
+  );
+}
+
 function headerAuth(value: string): Auth {
   const at = value.indexOf(':');
   if (at < 1 || !value.includes('{token}')) {
@@ -310,7 +317,7 @@ async function login(raw: string[]): Promise<void> {
   } else if (customMcp || values.command) {
     const mcp: McpConfig = {};
     if (values.command) {
-      const [command, ...rest] = values.command.split(' ').filter(Boolean);
+      const [command, ...rest] = words(values.command);
       Object.assign(mcp, { command, args: rest });
       if (values.env) mcp.env = values.env;
     } else {
@@ -453,6 +460,8 @@ async function login(raw: string[]): Promise<void> {
           }
         });
       }
+    } else if (event.saving) {
+      say('Saving the login. This takes half a minute.');
     } else if (event.checking) {
       say('Checking that it worked…');
     }
@@ -881,8 +890,6 @@ async function run(args: string[]): Promise<void> {
   const child = spawn(command[0]!, command.slice(1), {
     stdio: 'inherit',
     env: { ...inherited, ...extra },
-    // On Windows, npm and others are scripts that only a shell can start.
-    shell: false,
   });
   relay.result.catch(() => {});
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {

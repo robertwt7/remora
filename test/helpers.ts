@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -41,6 +42,22 @@ export async function home(setup: 'passphrase' | 'file' | 'none' = 'passphrase')
   const env = {
     PATH: process.env.PATH ?? '',
     HOME: dir,
+    // Windows programs don't start without some of these, and Chrome hangs with a made-up home.
+    ...Object.fromEntries(
+      [
+        'USERPROFILE',
+        'LOCALAPPDATA',
+        'SystemRoot',
+        'TEMP',
+        'TMP',
+        'PATHEXT',
+        'ComSpec',
+        'ProgramFiles',
+        'ProgramFiles(x86)',
+      ]
+        .filter((name) => process.env[name])
+        .map((name) => [name, process.env[name]!]),
+    ),
     DISPLAY: process.env.DISPLAY ?? '',
     REMORA_HOME: join(dir, 'r'),
     REMORA_QUIET: '1',
@@ -94,7 +111,8 @@ export async function home(setup: 'passphrase' | 'file' | 'none' = 'passphrase')
     run([args[0]!, '--passphrase-stdin', ...args.slice(1)], { input: `${PASS}\n` });
   after(async () => {
     await run(['stop']);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    // Windows keeps a folder until the last program in it has gone.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   if (setup === 'passphrase') await person(['setup']);
   if (setup === 'file') await run(['setup', '--no-passphrase']);

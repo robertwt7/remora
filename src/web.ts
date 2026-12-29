@@ -16,6 +16,11 @@ const IDLE_MS = 10 * 60_000;
 const PACE_MS = 1000;
 const ACT_MS = 10_000;
 const MAX_TEXT = 40_000;
+/**
+ * Chrome writes logins down every half minute. Asked to stop by a signal, it doesn't write the
+ * latest ones. Windows has a way to ask that does, and so does closing the window by hand.
+ */
+export const SAVE_MS = process.platform === 'win32' ? 0 : 31_000;
 
 interface Session {
   id: string;
@@ -41,6 +46,9 @@ export interface Target {
   ref: string;
   what: string;
 }
+
+/** Why a sign-in ends when nobody waits for it any more. */
+export const GAVE_UP = 'gave up';
 
 export type Health = 'ok' | 'needs_login' | 'blocked' | 'unsure';
 
@@ -111,6 +119,7 @@ export class Browsers {
     const web = service.web!;
     const profile = this.#profile(service.id);
     await this.#closeLeftover(profile);
+    await keepLogins(profile);
     const fence = new Fence({
       learning: true,
       hosts: web.hosts,
@@ -120,9 +129,18 @@ export class Browsers {
     await fence.start();
     try {
       const chrome = startChrome({ profile, proxyPort: fence.port, url: web.start });
-      const stop = () => quit(chrome);
-      if (finish.aborted) stop();
-      else finish.addEventListener('abort', stop, { once: true });
+      const stop = async () => {
+        // Someone who gave up has nothing to save.
+        if (finish.reason !== GAVE_UP) await Promise.race([sleep(SAVE_MS), chrome.exited]);
+        if (chrome.process.exitCode !== null) return;
+        quit(chrome);
+        // Edge can live on without a window, and then nobody hears the question.
+        const late = setTimeout(() => chrome.process.kill('SIGKILL'), 10_000);
+        await chrome.exited;
+        clearTimeout(late);
+      };
+      if (finish.aborted) void stop();
+      else finish.addEventListener('abort', () => void stop(), { once: true });
       const started = Date.now();
       const code = await chrome.exited;
       if (code === 21 || (code !== 0 && code !== null && Date.now() - started < 3000)) {
@@ -268,7 +286,7 @@ export class Browsers {
       session.notes.push('A new tab opened, and is now the one in use.');
     });
     session.browser = browser;
-    session.page = context.pages().at(-1) ?? (await context.newPage());
+    session.page = (await inFront(context.pages())) ?? (await context.newPage());
     session.notes = [];
   }
 
@@ -621,9 +639,12 @@ export class Browsers {
 
   /** Lets go of the browser and brings its window up, so that a person has it to themselves. */
   async handOver(service: Service): Promise<void> {
+    const before = this.#sessions.get(service.id)?.page?.url();
     const session = await this.#session(service, true);
     const page = await this.#page(session);
-    if (page.url() === 'about:blank') await page.goto(service.web!.start).catch(() => {});
+    // A window that had to be opened anew has the same tabs, but maybe another one in front.
+    const wanted = before && visitable(service.web!, before) ? before : service.web!.start;
+    if (page.url() !== wanted) await page.goto(wanted).catch(() => {});
     await page.bringToFront().catch(() => {});
     session.fence.rules.learning = true;
     clearTimeout(session.idle);
@@ -652,7 +673,56 @@ export class Browsers {
   }
 }
 
-/** Closes a browser that nothing controls the way its own window would, so it saves the login. */
+/**
+ * Turns on "Continue where you left off" in a new profile. Without it, Chrome on Windows forgets
+ * every login that a site didn't put a date on as soon as the window closes. It has to be done in
+ * Chrome's own settings: they are signed there, and a file from outside is ignored. This happens
+ * before anyone signs in, in a browser that can't reach any site.
+ */
+async function keepLogins(profile: string): Promise<void> {
+  const done = ['Preferences', 'Secure Preferences'].some((name) => {
+    try {
+      const file = readFileSync(join(profile, 'Default', name), 'utf8');
+      const { session } = JSON.parse(file) as { session?: { restore_on_startup?: number } };
+      return session?.restore_on_startup === 1;
+    } catch {
+      return false;
+    }
+  });
+  if (done) return;
+  const fence = new Fence({ learning: false, hosts: [], loads: [] });
+  await fence.start();
+  try {
+    const port = await freePort();
+    const chrome = startChrome({ profile, proxyPort: fence.port, debugPort: port, headless: true });
+    const late = setTimeout(() => chrome.process.kill('SIGKILL'), 20_000);
+    try {
+      const address = `http://127.0.0.1:${port}`;
+      while (!(await fetch(`${address}/json/version`).catch(() => undefined))?.ok) {
+        if (chrome.process.exitCode !== null || chrome.process.signalCode !== null) return;
+        await sleep(100);
+      }
+      const browser = await chromium.connectOverCDP(address, { noDefaults: true });
+      const page = await browser.contexts()[0]!.newPage();
+      await page.goto('chrome://settings/onStartup');
+      await page.waitForFunction('globalThis.chrome?.settingsPrivate', null, { timeout: 5000 });
+      await page.evaluate(
+        "new Promise((done) => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done))",
+      );
+      const control = await browser.newBrowserCDPSession();
+      await control.send('Browser.close').catch(() => {});
+    } catch {
+      // Signing in still works. Some sites will only ask again sooner.
+      chrome.process.kill('SIGKILL');
+    }
+    await chrome.exited;
+    clearTimeout(late);
+  } finally {
+    fence.stop();
+  }
+}
+
+/** Asks a browser that nothing controls to close. */
 function quit(chrome: Chrome): void {
   // On Windows a signal kills. Without "/f", taskkill asks.
   if (process.platform === 'win32') {
@@ -661,6 +731,16 @@ function quit(chrome: Chrome): void {
       windowsHide: true,
     }).on('error', () => {});
   } else chrome.process.kill('SIGTERM');
+}
+
+/** The tab that a person would be looking at. */
+async function inFront(pages: Page[]): Promise<Page | undefined> {
+  const seen = await Promise.all(
+    pages.map((page) =>
+      page.evaluate(() => document.visibilityState === 'visible').catch(() => false),
+    ),
+  );
+  return pages.findLast((_page, i) => seen[i]) ?? pages.at(-1);
 }
 
 const gone = (ref: string) =>

@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { home, reply, site, type Home, type Started } from './helpers.ts';
 
 /** A small sign-in server: registration, a page that says yes at once, tokens that run out. */
@@ -295,7 +296,7 @@ process.stdin.on('data', (chunk) => {
 function talk(r: Home, names: string[], env: Record<string, string> = {}) {
   return import('@modelcontextprotocol/client').then(async ({ Client }) => {
     const { StdioClientTransport } = await import('@modelcontextprotocol/client/stdio');
-    const cli = new URL('../src/cli.ts', import.meta.url).pathname;
+    const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
     const client = new Client({ name: 'test', version: '1' }, { capabilities: {} });
     await client.connect(
       new StdioClientTransport({
@@ -322,14 +323,14 @@ function talk(r: Home, names: string[], env: Record<string, string> = {}) {
 
 test('a local MCP server, and Remora as the one server for everything', async () => {
   const r = await home();
-  const file = join(r.dir, 'server.mjs');
+  const file = join(r.dir, 'a server.mjs');
   writeFileSync(file, LOCAL);
   const added = await r.run(
     [
       'login',
       'local',
       '--command',
-      `${process.execPath} ${file}`,
+      `"${process.execPath}" "${file}"`,
       '--env',
       'ITS_KEY',
       '--token-stdin',

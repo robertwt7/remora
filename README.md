@@ -77,7 +77,7 @@ It can't protect you from everything. [SECURITY.md](SECURITY.md) says what it ca
 
 - It needs Node 22.13 or later. Websites need Chrome, Edge, Brave or Chromium, and a screen to sign in on.
 - It doesn't pretend to be a person. When a site shows a check, it hands the window to you.
-- In `remora run`, a program has to follow the proxy settings: curl, git over https, Python, Node 22.21 and later, and Go programs on Linux do. WebSockets don't work there yet.
+- In `remora run`, a program has to follow the proxy settings: curl, git over https, Python, Node 22.21 and later, and Go programs on Linux do. WebSockets don't work there yet. The curl that comes with Windows needs `--ssl-no-revoke`.
 - Behind a company proxy, it can't reach the internet yet.
 - On a server or in CI: `remora setup --no-passphrase`, and `echo "$KEY" | remora login github --token-stdin`.
 
