@@ -43,6 +43,8 @@ export interface ApiConfig {
   env?: string[];
   /** A call that works only with a good credential. */
   check?: string;
+  /** Where to sign in, for an API that isn't in the catalog. */
+  oauth?: { authorize?: string; device?: string; token: string };
 }
 
 export interface McpConfig {

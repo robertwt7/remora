@@ -230,9 +230,10 @@ async function login(raw: string[]): Promise<void> {
     service = { id, kind, label, ...(api && { api }), ...(mcp && { mcp }), ...(web && { web }) };
     method = kind === 'web' ? 'web' : kind === 'mcp' && !mcp?.auth && !mcp?.command ? 'browser' : 'key';
     if (saved.oauth) {
-      method = values.device ? 'device' : 'oauth';
+      method = values.device || (api?.oauth && !api.oauth.authorize) ? 'device' : 'oauth';
       values['client-id'] ??= saved.oauth.clientId;
       if (saved.oauth.scope) values.scope ??= saved.oauth.scope;
+      oauth = api?.oauth ?? oauth;
       if (!oauth) throw usage(`Sign in again with the options you used at first, or: remora logout ${id}`);
     }
     if (saved.user !== undefined) userName ??= 'User name';
@@ -261,6 +262,10 @@ async function login(raw: string[]): Promise<void> {
     }
     if (values['device-url'] && values['token-url']) {
       oauth = { ...oauth, device: values['device-url'], token: values['token-url'] };
+    }
+    if (oauth) {
+      api.oauth = oauth;
+      method = values.device || !oauth.authorize ? 'device' : 'oauth';
     }
   } else if (customMcp || values.command) {
     const mcp: McpConfig = {};
