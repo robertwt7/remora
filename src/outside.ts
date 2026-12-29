@@ -7,7 +7,7 @@ import {
 } from 'node:http';
 import { connect, isIP, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { connect as secureConnect, type ConnectionOptions } from 'node:tls';
+import { connect as secureConnect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 import { Agent, buildConnector, fetch as fetchThrough } from 'undici';
 import { RemoraError } from './types.ts';
 
@@ -153,6 +153,20 @@ export function sendPlain(
   );
 }
 
+/**
+ * Since 22.24, 24.24 and 26.15, Node refuses a connection that has something to read before it was
+ * used: "socket hang up". That is for old connections with leftovers, but it takes the greeting of
+ * a new one for that as well. Ours are always new, so this turns the look off. Waiting until the
+ * encryption is ready isn't enough. It can go when Node has fixed it: nodejs/node#68144.
+ */
+function unread(socket: TLSSocket): TLSSocket {
+  const { _handle: handle } = socket as unknown as {
+    _handle?: { hasPendingRead?: unknown } | null;
+  };
+  if (handle) handle.hasPendingRead = undefined;
+  return socket;
+}
+
 /** For https requests made with Node's own module. The encryption goes all the way to the host. */
 class Outside extends SecureAgent {
   override createConnection(
@@ -160,7 +174,7 @@ class Outside extends SecureAgent {
     done: (error: Error | null, socket?: Duplex) => void,
   ): undefined {
     reach(options.host, Number(options.port)).then(
-      (socket) => done(null, secureConnect({ ...options, socket })),
+      (socket) => done(null, unread(secureConnect({ ...options, socket }))),
       (error: Error) => done(error),
     );
   }
