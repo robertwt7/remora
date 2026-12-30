@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -48,6 +50,31 @@ test('opens with the passphrase and nothing else', async () => {
   again.lock();
   assert.throws(() => again.service('acme'), /locked/);
   again.close();
+});
+
+test('waits for another process that has the file for a moment', async () => {
+  const [path, key] = place();
+  new Vault(path, key).close();
+  // A daemon that ends does this while it closes the file.
+  const other = spawn(
+    process.execPath,
+    [
+      '-e',
+      `const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]);
+       db.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE');
+       console.log('has it');
+       setTimeout(() => { db.exec('COMMIT'); db.close(); }, 500);`,
+      path,
+    ],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const ended = once(other, 'exit');
+  await once(other.stdout, 'data');
+  try {
+    new Vault(path, key).close();
+  } finally {
+    await ended;
+  }
 });
 
 test('nothing private is in the files', async () => {

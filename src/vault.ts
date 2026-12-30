@@ -20,11 +20,12 @@ export class Vault {
   constructor(path: string, keyFile: string) {
     this.#keyFile = keyFile;
     this.#db = new DatabaseSync(path);
+    // Waiting comes first: a daemon that is just ending has the file for a moment.
     this.#db.exec(`
+      PRAGMA busy_timeout = 3000;
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
       PRAGMA secure_delete = ON;
-      PRAGMA busy_timeout = 3000;
       CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS sealed (
         name TEXT PRIMARY KEY, nonce BLOB NOT NULL, data BLOB NOT NULL, changed_at INTEGER NOT NULL

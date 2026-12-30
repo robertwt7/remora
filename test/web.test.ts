@@ -190,7 +190,10 @@ test('a website, from signing in to letting go', { skip }, async (t) => {
   await t.test('a yes counts for what the person saw', async () => {
     await r.person(['rule', 'shop', 'remove', 'click']);
     await r.run(['stop']); // Ends the fifteen minutes from before.
-    await r.person(['unlock']);
+    const note = join(r.dir, 'r', 'browsers', 'shop', 'remora.json');
+    assert.ok(!existsSync(note), 'it has stopped only once its browsers are closed');
+    const unlock = await r.person(['unlock']);
+    assert.equal(unlock.code, 0, unlock.err);
     assert.equal((await r.run(['web', 'open', 'shop'])).code, 0);
     const button = ref((await r.run(['web', 'snapshot', 'shop'])).out, /button "Order now"/);
     const click = await r.run(['web', 'click', 'shop', button, '--wait', '0']);

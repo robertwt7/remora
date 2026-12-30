@@ -81,7 +81,7 @@ export class Daemon {
   #busy = 0;
   #lastUse = Date.now();
   #guess: Promise<unknown> = Promise.resolve();
-  #stopping = false;
+  #stopping: Promise<void> | undefined;
 
   constructor() {
     privateDir(dataDir());
@@ -155,9 +155,12 @@ export class Daemon {
     this.#vault.lock();
   }
 
-  async stop(hasSocket = true): Promise<void> {
-    if (this.#stopping) return;
-    this.#stopping = true;
+  /** Done once the browsers and the vault are closed, so that another daemon can take over. */
+  stop(hasSocket = true): Promise<void> {
+    return (this.#stopping ??= this.#end(hasSocket));
+  }
+
+  async #end(hasSocket: boolean): Promise<void> {
     // Closing removes the socket, whoever's it is by now. So only the one that still has it closes.
     if (hasSocket) this.#server?.close();
     await this.#lock().catch(() => {});
@@ -375,9 +378,8 @@ export class Daemon {
   readonly #commands: Record<string, (args: Args, context: Context) => Promise<unknown>> = {
     ping: async () => ({ version: VERSION, pid: process.pid }),
 
-    stop: async () => {
-      setTimeout(() => void this.stop(), 50);
-    },
+    // Whoever asked hears nothing until it's done, and then the connection closes.
+    stop: () => this.stop(),
 
     vault: async () => ({
       exists: this.#vault.exists,
