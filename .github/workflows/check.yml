@@ -50,7 +50,9 @@ jobs:
       - run: yarn check-types
       - run: yarn format:check
         if: matrix.os == 'ubuntu-latest'
+      # Less than the job has. A job that runs out of time is cancelled, and says nothing about why.
       - name: Tests
+        timeout-minutes: 8
         shell: bash
         run: ${{ matrix.os == 'ubuntu-latest' && 'xvfb-run -a' || '' }} yarn test 2>&1 | tee tests.log
       - name: What went wrong, on the page of the run
