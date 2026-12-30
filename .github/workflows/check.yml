@@ -11,18 +11,19 @@ permissions:
 
 jobs:
   check:
+    # A release pushes main and its tag together. The tag's run checks the same commit.
+    if: github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'Release ')
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22, 24, 26]
+        # The oldest that Remora supports, and the newest.
+        node: [22, 26]
         # GitHub is short of Macs, and cancels a job that waits 15 minutes for one. That failed
-        # 4 of our first 6 runs. So one Mac is enough: Linux and Windows try them all.
+        # 4 of our first 6 runs. So one Mac is enough: Linux and Windows try both.
         exclude:
           - os: macos-latest
             node: 22
-          - os: macos-latest
-            node: 24
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     env:
